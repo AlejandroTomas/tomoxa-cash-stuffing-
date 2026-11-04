@@ -4,10 +4,9 @@ import { apparentSize, facing, normalize, type FrameKind, type FrameTarget, type
 
 /**
  * Medidas de la cajonera (unidades de escena, ≈ 1 = 3 cm). Mesa = plano XZ,
- * +Z = hacia el frente. Dos columnas; las filas crecen con los sobres (3 para 6).
+ * +Z = hacia el frente. Columnas y filas crecen con los sobres (`columnsFor`, `rowsFor`).
  */
 export const CABINET = {
-  columns: 2,
   cellWidth: 2.0,
   cellHeight: 0.95,
   /** Grosor de las paredes exteriores y de los entrepaños. */
@@ -25,12 +24,19 @@ export const CABINET = {
 /** Vista de 3/4 desde la izquierda y un poco arriba (como la referencia). */
 export const CABINET_VIEW: Vec3 = normalize({ x: -0.34, y: 0.36, z: 1 });
 
-export const rowsFor = (count: number) => Math.max(1, Math.ceil(count / CABINET.columns));
+/**
+ * Columnas según los sobres: 2 hasta 8 (como la referencia), 3 hasta 15 y 4
+ * con más. Así la cajonera crece a lo ancho y no solo hacia arriba.
+ */
+export const columnsFor = (count: number) => (count <= 8 ? 2 : count <= 15 ? 3 : 4);
+
+export const rowsFor = (count: number) => Math.max(1, Math.ceil(count / columnsFor(count)));
 
 export function cabinetSize(count: number): Vec3 {
   const rows = rowsFor(count);
+  const columns = columnsFor(count);
   return {
-    x: CABINET.columns * CABINET.cellWidth + (CABINET.columns - 1) * CABINET.divider + 2 * CABINET.wall,
+    x: columns * CABINET.cellWidth + (columns - 1) * CABINET.divider + 2 * CABINET.wall,
     y: rows * CABINET.cellHeight + (rows - 1) * CABINET.divider + 2 * CABINET.wall,
     z: CABINET.depth,
   };
@@ -50,9 +56,10 @@ export const cabinetCenter = (count: number): Vec3 => ({ x: 0, y: CABINET.feet +
 /** Centro del hueco `index` (fila 0 = arriba), en la cara frontal. */
 export function cellCenter(index: number, count: number): Vec3 {
   const size = cabinetSize(count);
-  const column = index % CABINET.columns;
-  const row = Math.floor(index / CABINET.columns);
-  const x = (column - (CABINET.columns - 1) / 2) * (CABINET.cellWidth + CABINET.divider);
+  const columns = columnsFor(count);
+  const column = index % columns;
+  const row = Math.floor(index / columns);
+  const x = (column - (columns - 1) / 2) * (CABINET.cellWidth + CABINET.divider);
   const y = CABINET.feet + size.y - CABINET.wall - CABINET.cellHeight / 2 - row * (CABINET.cellHeight + CABINET.divider);
   return { x, y, z: CABINET.depth / 2 };
 }

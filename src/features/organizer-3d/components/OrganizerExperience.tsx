@@ -9,7 +9,7 @@ import type { EnvelopeStyle } from "../domain/envelopeStyle";
 import { AccountsSheet } from "@/features/ledger/components/AccountsSheet";
 import { RecordMovementDialog, type RecordDefaults } from "@/features/ledger/components/RecordMovementDialog";
 import { usePaymentReminders } from "@/features/ledger/components/PaymentReminders";
-import { MAX_ACTIVE_ENVELOPES, UNASSIGNED_ENVELOPE_ID } from "@/features/ledger/domain/envelopes";
+import { UNASSIGNED_ENVELOPE_ID } from "@/features/ledger/domain/envelopes";
 import { paymentDueSoon } from "@/features/ledger/domain/cards";
 import { selectCardSummaries, selectLedgerHealth, selectMoneyBreakdown } from "@/features/ledger/selector";
 import { toLocalIsoDate } from "@/utils/localDate";
@@ -235,7 +235,7 @@ export function OrganizerExperience() {
             selectedId={selectedId}
             busy={busy}
             onSelect={(id) => void selectEnvelope(id)}
-            onCreate={envelopes.length < MAX_ACTIVE_ENVELOPES ? () => setDialog("create") : undefined}
+            onCreate={() => setDialog("create")}
           />
         </div>
         <div ref={cardRef} className="lg:absolute lg:top-[13%] lg:right-[2%] lg:z-10 lg:w-[min(27.5%,540px)] lg:min-w-[380px]">

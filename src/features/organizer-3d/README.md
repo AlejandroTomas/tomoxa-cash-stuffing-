@@ -5,7 +5,7 @@ cero, datos de ejemplo o importar un respaldo. Al empezar de cero se muestran
 `Disponible` y la tarjeta (en el tarjetero de la carpeta).
 
 Página de inicio (`/`; `/organizer` redirige ahí): un organizador 3D con sobres
-extraíbles (hasta 8) y una interfaz de vidrio encima. Tres estilos, con los mismos
+extraíbles (sin límite) y una interfaz de vidrio encima. Tres estilos, con los mismos
 sobres y datos: **carpeta** de cuero con sobres plásticos, **cajonera** de cajones
 translúcidos y **archivador** de acrílico con carpetas verticales.
 Los saldos, movimientos y sobres vienen del **libro de movimientos**
@@ -127,7 +127,8 @@ regresarlo son `openEnvelope` y `closeEnvelope`.
   y termina exactamente en su pose. Al tocar otra pieza con una fuera, la anterior
   vuelve antes de que salga la nueva. "Cerrar" en estos estilos es la vista general
   (cámara más lejos); desde ahí también se puede tocar una pieza.
-  - Cajonera: 2 columnas, filas según los sobres (3 para 6, 4 para 7–8). Hover: el
+  - Cajonera: 2 columnas hasta 8 sobres, 3 hasta 15 y 4 con más (`columnsFor`); las filas
+    crecen con los sobres. Hover: el
     cajón asoma; al tocarlo sale completo y viene al frente, inclinado para ver su
     interior. Al mover dinero, los cajones se entreabren (`ajar`) y las fichas caen dentro.
   - Archivador: carpetas en fila sobre placa champán y bandeja de acrílico. Hover:
@@ -169,7 +170,10 @@ se achica en lugar de meterse entre los demás.
 "Mover dinero" arma un movimiento `assignment` del libro y lo valida con
 `checkMovement` antes de animar; al confirmar, las fichas viajan entre sobres y el
 movimiento se guarda. Crear y archivar reacomodan la carpeta (`setEnvelopes` de la
-escena: los nuevos crecen en su lugar, los archivados se encogen; caben 8 activos).
+escena: los nuevos crecen en su lugar, los archivados se encogen). No hay límite de
+sobres: en la carpeta se juntan (la etiqueta nunca baja de `MIN_LABEL_SCALE`), la
+cajonera suma columnas, el archivador crece a lo ancho y la fila de abajo se desplaza
+en horizontal. Con muchos sobres se leen mejor la cajonera y el archivador.
 Archivar pide confirmación y solo aplica a sobres vacíos. Editar muestra la vista
 previa en vivo y guarda nombre, descripción, color, icono y presupuesto (semanal o
 mensual). Con presupuesto, el detalle muestra lo gastado en el periodo y el atajo

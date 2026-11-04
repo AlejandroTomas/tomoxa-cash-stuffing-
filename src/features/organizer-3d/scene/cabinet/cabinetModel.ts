@@ -10,6 +10,7 @@ import {
   cabinetPresentFrame,
   cabinetSize,
   cellCenter,
+  columnsFor,
   drawerExitPath,
   drawerAjar,
   drawerDeck,
@@ -37,14 +38,15 @@ export function createCabinetModel(runtime: SceneRuntime): SlotModel {
   const shellMaterial = kit.track(new THREE.MeshPhysicalMaterial({ color: SHELL_COLOR, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.28, envMapIntensity: 0.75 }));
   const innerMaterial = kit.track(new THREE.MeshStandardMaterial({ color: INNER_COLOR, roughness: 0.75, envMapIntensity: 0.5 }));
 
-  // ── Carcasa (se rearma si cambia el número de filas) ──────────────────────
+  // ── Carcasa (se rearma si cambia el número de filas o de columnas) ────────
   let shell: THREE.Group | null = null;
-  let shellRows = 0;
+  let shellGrid = "";
   function buildShell(count: number) {
     const rows = rowsFor(count);
-    if (shell && rows === shellRows) return;
+    const columns = columnsFor(count);
+    if (shell && `${rows}x${columns}` === shellGrid) return;
     disposeShell();
-    shellRows = rows;
+    shellGrid = `${rows}x${columns}`;
     shell = new THREE.Group();
     const size = cabinetSize(count);
     const { wall, divider, depth, feet } = CABINET;
@@ -69,9 +71,13 @@ export function createCabinetModel(runtime: SceneRuntime): SlotModel {
     add(new THREE.BoxGeometry(size.x - wall * 2, size.y - wall * 2, 0.05), innerMaterial, 0, centerY, -depth / 2 + wall / 2, false);
     const innerDepth = depth - wall * 0.6;
     const innerZ = wall * 0.3;
-    add(new THREE.BoxGeometry(divider, size.y - wall * 2, innerDepth), shellMaterial, 0, centerY, innerZ);
+    // Entrepaños verticales: uno entre cada par de columnas.
+    for (let column = 1; column < columns; column++) {
+      const x = cellCenter(column, count).x - CABINET.cellWidth / 2 - divider / 2;
+      add(new THREE.BoxGeometry(divider, size.y - wall * 2, innerDepth), shellMaterial, x, centerY, innerZ);
+    }
     for (let row = 1; row < rows; row++) {
-      const y = cellCenter(row * CABINET.columns, count).y + CABINET.cellHeight / 2 + divider / 2;
+      const y = cellCenter(row * columns, count).y + CABINET.cellHeight / 2 + divider / 2;
       add(new THREE.BoxGeometry(size.x - wall * 2, divider, innerDepth), shellMaterial, 0, y, innerZ);
     }
     // Canto champán al frente (los "bordes iluminados" de la referencia) y patas.

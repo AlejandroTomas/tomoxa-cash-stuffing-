@@ -192,7 +192,6 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
         archived: false,
       };
       const envelopeIssue = checkEnvelope(envelope, data.envelopes);
-      if (envelopeIssue?.code === "TOO_MANY") throw new LedgerRuleError({ ...envelopeIssue, message: `${envelopeIssue.message} Cada tarjeta usa un sobre para su reserva.` });
       if (envelopeIssue) throw new LedgerRuleError(envelopeIssue);
       const account: Account = { id, name, kind, archived: false, card: { ...card, reserveEnvelopeId: envelope.id } };
       await repository.putAccountWithEnvelope(account, envelope);

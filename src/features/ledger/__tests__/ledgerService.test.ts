@@ -77,15 +77,12 @@ describe("ledgerService", () => {
     expect(await service.archiveEnvelope("trip")).toMatchObject({ archived: true });
   });
 
-  it("caben 8 sobres activos; para crear otro hay que archivar uno", async () => {
+  it("no hay límite de sobres activos", async () => {
     const { service } = setup();
     await service.start("sample"); // 6 sobres
-    const make = (id: string) => service.saveEnvelope({ id, name: id, description: "", color: "#6fbcc6", icon: "wallet", order: 0, archived: false });
-    await make("seven");
-    await make("eight");
-    await expect(make("nine")).rejects.toMatchObject({ code: "TOO_MANY" });
-    await service.archiveEnvelope("eight");
-    await expect(make("nine")).resolves.toMatchObject({ id: "nine" });
+    for (let i = 1; i <= 20; i++) await service.saveEnvelope({ id: `extra-${i}`, name: `Extra ${i}`, description: "", color: "#6fbcc6", icon: "wallet", order: 0, archived: false });
+    const { envelopes } = await service.load();
+    expect(envelopes.filter((envelope) => !envelope.archived)).toHaveLength(26);
   });
 
   it("los saldos se recalculan con lo guardado (sobreviven a recargar)", async () => {

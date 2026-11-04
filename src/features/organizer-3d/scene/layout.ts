@@ -69,11 +69,15 @@ export function stackLayout(count: number): StackLayout {
  */
 const LABEL_MARGIN = 0.2;
 
+/** La etiqueta nunca baja de este tamaño: con muchos sobres el de enfrente tapa parte de ella, pero se sigue leyendo (y nunca se voltea). */
+export const MIN_LABEL_SCALE = 0.4;
+
 /**
  * Escala de la etiqueta impresa: con más de seis sobres la franja visible de
  * cada uno se reduce y la etiqueta se achica igual (si no, el de enfrente la tapa).
  */
-export const labelScale = (count = COMFORT_COUNT) => Math.min(1, (stackLayout(count).stagger - LABEL_MARGIN) / (ENVELOPE.stagger - LABEL_MARGIN));
+export const labelScale = (count = COMFORT_COUNT) =>
+  Math.min(1, Math.max(MIN_LABEL_SCALE, (stackLayout(count).stagger - LABEL_MARGIN) / (ENVELOPE.stagger - LABEL_MARGIN)));
 
 /**
  * Lugar de reposo del sobre `index` de `count`. Cerrada: planos y apilados.

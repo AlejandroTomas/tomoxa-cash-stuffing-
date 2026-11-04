@@ -35,7 +35,7 @@ curso. Se avisa en la nav cuando faltan `PAYMENT_REMINDER_DAYS` (5) días o meno
 **Cuentas** (`accounts`): varias de débito, efectivo y tarjetas. Cada tarjeta nueva
 crea su propio sobre de reserva (con el nombre de la tarjeta); se archiva junto con
 ella y solo si no hay deuda ni reserva. En la carpeta la reserva se ve como una
-tarjeta en el tarjetero (ver `organizer-3d/README.md`); cuenta para el límite de 8 sobres.
+tarjeta en el tarjetero (ver `organizer-3d/README.md`). No hay límite de sobres.
 
 **Pago dividido** (`splitId`): un gasto pagado con varias formas son varios `expense`
 (uno por cuenta) con el mismo `splitId`; se guardan juntos y se cancelan juntos.

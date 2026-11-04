@@ -1,6 +1,6 @@
 import { DOCUMENT } from "../scene/layout";
 import { isOrganizerStyle, ORGANIZER_STYLES, parseOrganizerStyle, styleInfo } from "../domain/organizerStyle";
-import { CABINET, CABINET_VIEW, cabinetFrame, cabinetSize, cellCenter, drawerCardsTop, drawerDeck, drawerExitPath, drawerAjar, drawerPresent, drawerRest, drawerSize, drawerTray, rowsFor } from "../scene/cabinet/cabinetLayout";
+import { CABINET, CABINET_VIEW, cabinetFrame, cabinetSize, cellCenter, columnsFor, drawerCardsTop, drawerDeck, drawerExitPath, drawerAjar, drawerPresent, drawerRest, drawerSize, drawerTray, rowsFor } from "../scene/cabinet/cabinetLayout";
 import { FILES, FILES_VIEW, filesSize, folderCardsTop, folderDeck, folderExitPath, folderAjar, folderPresent, folderRest } from "../scene/files/filesLayout";
 import { apparentSize, facing, normalize, type Pose } from "../scene/slotModel";
 
@@ -156,5 +156,18 @@ describe("documentos en el fichero (cajonera y archivador)", () => {
       expect(inside.y + cardHalf(inside).h).toBeLessThan(deck.clipY);
     }
     expect(deck.travelY - cardHalf(deck.shown(0, 1)).h).toBeGreaterThan(folderCardsTop());
+  });
+});
+
+describe("sin límite de sobres", () => {
+  it("la cajonera suma columnas y ningún hueco se encima con otro", () => {
+    expect([1, 8, 9, 15, 16, 30].map(columnsFor)).toEqual([2, 2, 3, 3, 4, 4]);
+    for (const count of [9, 16, 30]) {
+      const cells = Array.from({ length: count }, (_, index) => cellCenter(index, count));
+      const size = cabinetSize(count);
+      for (const cell of cells) expect(Math.abs(cell.x) + CABINET.cellWidth / 2).toBeLessThan(size.x / 2);
+      const keys = new Set(cells.map((cell) => `${cell.x.toFixed(3)}|${cell.y.toFixed(3)}`));
+      expect(keys.size).toBe(count);
+    }
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { AlertTriangle, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EnvelopeId, EnvelopeItem } from "../domain/envelopeView";
@@ -16,28 +17,51 @@ interface EnvelopeTilesProps {
 }
 
 /**
- * Ancho de una ficha en pantallas anchas: el de una fila llena. Caben a lo más
- * ocho (los sobres activos, más "Nuevo" mientras se pueda crear otro), así que
- * siempre van en una fila y miden lo mismo, haya los que haya.
+ * Ancho de una ficha en pantallas anchas: ocho por fila, midan lo mismo haya los
+ * que haya. Con más sobres la fila se desplaza en horizontal (no crece hacia
+ * arriba, para no tapar la escena).
  */
-const tile = "sm:w-[calc((100%-7*var(--gap))/8)]";
+const tile = "sm:w-[calc((100%-7*var(--gap))/8)] sm:shrink-0 sm:snap-end";
 
 /**
  * Fila de sobres (alternativa HTML al lienzo, navegable con teclado). Los
  * colores son datos del sobre, iguales en ambos temas.
  */
 export function EnvelopeTiles({ envelopes, selectedId, busy, onSelect, onCreate, className }: EnvelopeTilesProps) {
+  const selectedRef = useRef<HTMLLIElement>(null);
+  // En la fila desplazable, el elegido (desde la escena o con las flechas) siempre
+  // queda a la vista; también cuando llegan o cambian los sobres.
+  const count = envelopes.length;
+  useEffect(() => {
+    const list = selectedRef.current?.parentElement;
+    const item = selectedRef.current;
+    if (!list || !item || !window.matchMedia?.("(min-width: 40rem)").matches) return;
+    // Solo la fila (no la página): se mueve lo justo para que el elegido entre.
+    // La fila es `relative`: `offsetLeft` del sobre se mide desde ella.
+    const left = item.offsetLeft;
+    const right = left + item.offsetWidth;
+    const target = left < list.scrollLeft ? left - 8 : right > list.scrollLeft + list.clientWidth ? right - list.clientWidth + 8 : list.scrollLeft;
+    if (target === list.scrollLeft) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo({ left: target, behavior: reduce ? "auto" : "smooth" });
+  }, [selectedId, count]);
+
   return (
     <ul
       aria-label="Sobres"
-      // Mismo tamaño siempre (ver `tile`), alineadas a la derecha.
-      className={cn("grid grid-cols-3 gap-2.5 [--gap:0.625rem] sm:flex sm:flex-wrap sm:justify-end lg:gap-3 lg:[--gap:0.75rem]", className)}
+      // Mismo tamaño siempre (ver `tile`). Alineadas a la derecha mientras caben (el
+      // `ms-auto` del primero); con más, la fila se desplaza. El relleno deja ver la
+      // sombra y el salto del elegido, que el desplazamiento recortaría.
+      className={cn(
+        "grid grid-cols-3 gap-2.5 [--gap:0.625rem] sm:relative sm:-my-3 sm:flex sm:snap-x sm:overflow-x-auto sm:px-1 sm:py-3 sm:[scrollbar-width:thin] lg:gap-3 lg:[--gap:0.75rem]",
+        className,
+      )}
     >
-      {envelopes.map((envelope) => {
+      {envelopes.map((envelope, index) => {
         const Icon = ENVELOPE_ICONS[envelope.icon];
         const selected = envelope.id === selectedId;
         return (
-          <li key={envelope.id} className={tile}>
+          <li key={envelope.id} ref={selected ? selectedRef : undefined} className={cn(tile, index === 0 && "sm:ms-auto")}>
             <button
               type="button"
               aria-pressed={selected}

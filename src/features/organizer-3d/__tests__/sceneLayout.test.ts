@@ -1,5 +1,5 @@
 import { fitDistance, fovFor, frameFor, freeNdc, outsideNdc, presentDepth, rigFor, subFov, WIDE_ASPECT, type Viewport } from "../scene/framing";
-import { BINDER, CARD, DOCUMENT, DOCUMENT_TRAVEL_Y, ENVELOPE, fanPose, fanTop, insidePose, labelScale, POCKET_CLEARANCE, pocketClearance, RINGS, pocketRect, slotPose, stackLayout, WALLET, walletExit, walletSlot } from "../scene/layout";
+import { BINDER, CARD, DOCUMENT, DOCUMENT_TRAVEL_Y, ENVELOPE, fanPose, fanTop, insidePose, labelScale, MIN_LABEL_SCALE, POCKET_CLEARANCE, pocketClearance, RINGS, pocketRect, slotPose, stackLayout, WALLET, walletExit, walletSlot } from "../scene/layout";
 
 const vp = (aspect: number): Viewport => ({ aspect, fov: fovFor(aspect) });
 
@@ -234,5 +234,15 @@ describe("tarjetero", () => {
     expect(pocket.x - pocket.width / 2).toBeGreaterThan(0.9); // libra la banda porta pluma
     expect(pocket.x + pocket.width / 2).toBeLessThan(BINDER.width - 0.15);
     expect(WALLET.topY).toBeLessThan(BINDER.height / 2 - 0.2);
+  });
+});
+
+describe("carpeta con muchos sobres", () => {
+  it("la etiqueta se achica pero nunca baja del mínimo ni se voltea", () => {
+    for (const count of [7, 12, 20, 40]) {
+      expect(labelScale(count)).toBeGreaterThanOrEqual(MIN_LABEL_SCALE);
+      expect(labelScale(count)).toBeLessThanOrEqual(1);
+    }
+    expect(labelScale(40)).toBe(MIN_LABEL_SCALE);
   });
 });
