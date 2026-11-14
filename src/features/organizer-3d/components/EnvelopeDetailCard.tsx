@@ -189,7 +189,7 @@ const pesos = (minor: number) => formatAmount(minor / 100);
  * Disponible no es todo tu dinero: es lo que todavía no repartes. Tu dinero
  * (débito + efectivo) = lo apartado en los sobres + lo que queda aquí.
  */
-function BreakdownRows({ breakdown }: { breakdown: MoneyBreakdown }) {
+export function BreakdownRows({ breakdown }: { breakdown: MoneyBreakdown }) {
   const negative = breakdown.unassignedMinor < 0;
   return (
     <>

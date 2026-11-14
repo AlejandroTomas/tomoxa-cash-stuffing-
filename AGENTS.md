@@ -32,7 +32,7 @@ pnpm build                   # además detecta lo que tsc no (p. ej. server-only
 |---|---|
 | **Espacio de trabajo** (`app/(app)/layout.tsx`, `features/workspace`) | La ventana: menú lateral por grupos, barra con ⌘K, avisos y usuario; sincroniza el libro cada 30 s; diálogos globales (registrar, mover, empezar) |
 | **Páginas** (`features/ledger/components/<página>`) | Resumen `/`, Movimientos (`/movimientos`, `/movimientos/importar`), Cuentas y tarjetas, Programados, Reportes, Ajustes |
-| **Organizador 3D** (`/sobres`, `features/organizer-3d`) | Carpeta, cajonera o archivador con sobres que se abren con un toque (Three.js + GSAP). `/organizer` redirige a `/sobres`. Guía: su `README.md` |
+| **Sobres** (`/sobres`, `features/organizer-3d`) | Vista de lista (por defecto) con el detalle de cada sobre, o vista 3D opcional: carpeta, cajonera o archivador (Three.js + GSAP, se carga solo si se elige). `/organizer` redirige a `/sobres`. Guía: su `README.md` |
 | **Libro** (`features/ledger`) | Cuentas, sobres, movimientos, tarjetas, MSI, presupuestos, programados, reportes, importar/exportar y respaldo. Reglas en el servidor, datos en MongoDB. Guía: su `README.md` |
 | **Sesión** (`features/auth`, `core/auth`, `src/proxy.ts`) | Usuarios fijos en `AUTH_USERS` (sin registro), contraseñas scrypt, cookie firmada 60 días, freno de intentos. `proxy.ts` manda a `/login` sin sesión |
 | **API propia** (`app/api/**`) | `auth/*`, `ledger/*` (todas exigen sesión con `requireUser`) y `health` |

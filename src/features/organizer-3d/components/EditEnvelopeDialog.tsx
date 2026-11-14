@@ -42,6 +42,8 @@ interface EditEnvelopeDialogProps {
   /** Vista previa en vivo en la carpeta (solo al editar); `null` = volver al estilo guardado. */
   onPreview: (style: EnvelopeStyle | null) => void;
   onSave: (style: EnvelopeStyle) => void;
+  /** Centrado (vista de lista). Por defecto va a la derecha para dejar ver la carpeta. */
+  centered?: boolean;
 }
 
 const BUDGET_OPTIONS: { value: EnvelopeForm["budgetPeriod"]; label: string }[] = [
@@ -60,14 +62,14 @@ const ICON_LABELS: Record<EnvelopeItem["icon"], string> = {
 };
 
 /** Crear o editar un sobre (nombre, descripción, color, icono y presupuesto); al editar, vista previa en la carpeta. */
-export function EditEnvelopeDialog({ open, onOpenChange, onPreview, ...props }: EditEnvelopeDialogProps) {
+export function EditEnvelopeDialog({ open, onOpenChange, onPreview, centered = false, ...props }: EditEnvelopeDialogProps) {
   const close = (next: boolean) => {
     if (!next) onPreview(null);
     onOpenChange(next);
   };
   return (
     <Credenza open={open} onOpenChange={close}>
-      <CredenzaContent className="sm:max-w-md lg:right-[3%] lg:left-auto lg:translate-x-0">
+      <CredenzaContent className={cn("sm:max-w-md", !centered && "lg:right-[3%] lg:left-auto lg:translate-x-0")}>
         {open && <EditEnvelopeForm {...props} onPreview={onPreview} onCancel={() => close(false)} onSaved={() => onOpenChange(false)} />}
       </CredenzaContent>
     </Credenza>

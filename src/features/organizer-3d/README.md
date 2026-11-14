@@ -1,12 +1,18 @@
-# organizer-3d — Ahorroxa
-
 Sección **Sobres** (`/sobres`; `/organizer` redirige ahí), dentro de la ventana
-de la app (`features/workspace`): un organizador 3D con sobres extraíbles (sin
-límite) y una interfaz de vidrio encima. Ocupa toda el área de contenido; el
-selector de estilo va arriba a la izquierda. La bienvenida (`StartDialog`), los
-avisos y la carga del libro son del espacio de trabajo, no de aquí. Tres estilos, con los mismos
-sobres y datos: **carpeta** de cuero con sobres plásticos, **cajonera** de cajones
-translúcidos y **archivador** de acrílico con carpetas verticales.
+de la app (`features/workspace`). Tiene dos vistas y quien mira elige (se guarda
+en su navegador, `useEnvelopesView`):
+
+- **Lista** (por defecto, `EnvelopesSection` + `list/EnvelopesList`): mismo diseño
+  que las demás páginas. Cifras de arriba (sin repartir, apartado, sobregirados),
+  sobres y reservas de tarjetas con saldo y presupuesto, y el detalle del elegido
+  (a la derecha en computadora, en hoja en el celular) con sus acciones y movimientos.
+- **3D** (opcional, `OrganizerExperience`): organizador con sobres extraíbles e
+  interfaz de vidrio encima. Se descarga solo al elegirla (`next/dynamic`). Tres
+  estilos, con los mismos sobres y datos: **carpeta** de cuero con sobres
+  plásticos, **cajonera** de cajones translúcidos y **archivador** de acrílico.
+
+La bienvenida (`StartDialog`), los avisos y la carga del libro son del espacio
+de trabajo, no de aquí.
 Los saldos, movimientos y sobres vienen del **libro de movimientos**
 (`features/ledger`), compartido en línea. El organizador solo los muestra y
 anima; las acciones ("Mover dinero", crear/editar/archivar sobres) pasan por los

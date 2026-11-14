@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Download, FileUp, Inbox, Plus, Search, Undo2, X } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { OverflowMenu } from "@/components/shell/OverflowMenu";
@@ -66,7 +66,9 @@ export function MovementsPage() {
   const envelopes = useAppSelector(selectEnvelopes);
   const balances = useAppSelector(selectBalances);
   const members = useAppSelector(selectMemberNames);
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const params = useSearchParams();
+  // /movimientos?sobre=<id> (desde el detalle de un sobre) llega filtrado por ese sobre.
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, envelope: params.get("sobre") ?? ALL }));
   const [limit, setLimit] = useState(PAGE);
   const names: MovementNames = { accounts, envelopes, movements, members };
   const set = (patch: Partial<Filters>) => {
