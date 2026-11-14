@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, Plus, ReceiptText, Split, X } from "lucide-react";
+import { AlertTriangle, Banknote, CreditCard, Landmark, Plus, ReceiptText, Split, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,6 +98,44 @@ function AccountSelect({ id, value, onChange, accounts, invalid, balances, label
   );
 }
 
+const PAY_ICONS: Record<Account["kind"], LucideIcon> = { debit: Landmark, cash: Banknote, credit: CreditCard };
+
+const tile = cn(
+  "flex min-w-0 items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-left outline-none transition-colors",
+  "hover:bg-fill focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:border-foreground aria-checked:bg-fill",
+);
+
+/** "¿Con qué pagaste?": una opción por cuenta (con su saldo o deuda) y "Varias" para dividir el pago. */
+function PayWithPicker({ accounts, value, split, balances, onPick, onSplit }: { accounts: readonly Account[]; value: string; split: boolean; balances: Balances; onPick: (id: string) => void; onSplit?: () => void }) {
+  return (
+    <div role="radiogroup" aria-labelledby="record-pay-with" className="grid grid-cols-2 gap-2">
+      {accounts.map((account) => {
+        const Icon = PAY_ICONS[account.kind];
+        return (
+          <button key={account.id} type="button" role="radio" aria-checked={!split && value === account.id} className={tile} onClick={() => onPick(account.id)}>
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-foreground">{account.name}</span>
+              <span className="block truncate text-xs text-muted-foreground tabular-nums">
+                {account.kind === "credit" ? `Debes ${formatMinor(balances.debt[account.id] ?? 0)}` : formatMinor(balances.accounts[account.id] ?? 0)}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+      {onSplit && (
+        <button type="button" role="radio" aria-checked={split} className={tile} onClick={onSplit}>
+          <Split className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium text-foreground">Varias</span>
+            <span className="block truncate text-xs text-muted-foreground">Efectivo + tarjeta…</span>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMovementDialogProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const dispatch = useAppDispatch();
   const accounts = useAppSelector(selectAccounts);
@@ -177,6 +215,12 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
       { accountId: other?.id ?? "", amount: "" },
     ]);
   };
+  /** Elegir con qué pagaste: deja de dividir y acomoda lo que depende de la cuenta. */
+  const pickAccount = (id: string) => {
+    if (isSplit) splitFields.replace([]);
+    setValue("accountId", id, { shouldValidate: true });
+    if (!credit.some((account) => account.id === id)) setValue("installments", "1");
+  };
   const addSplit = () => {
     const remaining = amountMinor - splitSum;
     splitFields.append({ accountId: active.find((account) => !splits.some((split) => split.accountId === account.id))?.id ?? "", amount: remaining > 0 ? minorToInput(remaining) : "" });
@@ -239,6 +283,7 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
                   <SelectItem key={envelope.id} value={envelope.id}>
                     <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: envelope.color }} />
                     {envelope.name}
+                    {kind === "expense" && envelope.id === UNASSIGNED_ENVELOPE_ID && <span className="text-muted-foreground">(sin sobre)</span>}
                     <span className={cn("ml-auto pl-3 text-xs tabular-nums in-data-[slot=select-value]:hidden", balance < 0 ? "text-destructive" : "text-muted-foreground")}>{formatMinor(balance)}</span>
                   </SelectItem>
                 );
@@ -248,9 +293,15 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
         )}
       />
       <FieldError id="record-envelope-error" message={errors.envelopeId?.message} />
-      {payingCard && months === 1 && !errors.envelopeId && (
+      {kind === "expense" && !errors.envelopeId && (
         <p className="text-xs text-muted-foreground">
-          Para qué fue. Se descuenta de ese sobre y se aparta solo en la reserva de {payingCard.account.name} para pagarla.
+          {payingCard && months === 1
+            ? `Se descuenta de ese sobre y se aparta solo en la reserva de ${payingCard.account.name} para pagarla.`
+            : payingCard
+              ? "De ese sobre apartas cada mensualidad."
+              : withCredit
+                ? "Lo que pagas con tarjeta se aparta solo en su reserva para pagarla. ¿No es de ningún sobre? Elige Disponible."
+                : "¿No es de ningún sobre? Elige Disponible: sale de lo que no has repartido."}
         </p>
       )}
     </div>
@@ -353,7 +404,7 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="record-concept">Concepto{kind === "cardPayment" || kind === "accountTransfer" ? " (opcional)" : ""}</Label>
+        <Label htmlFor="record-concept">{kind === "expense" ? "¿Qué compraste?" : `Concepto${kind === "cardPayment" || kind === "accountTransfer" ? " (opcional)" : ""}`}</Label>
         <Input
           id="record-concept"
           autoComplete="off"
@@ -365,13 +416,17 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
         <FieldError id="record-concept-error" message={errors.concept?.message} />
       </div>
 
+      {kind === "expense" && (
+        <div className="space-y-1.5">
+          <p id="record-pay-with" className="text-sm font-medium">
+            ¿Con qué pagaste?
+          </p>
+          <PayWithPicker accounts={active} value={accountId} split={isSplit} balances={balances} onPick={pickAccount} onSplit={active.length > 1 ? () => !isSplit && startSplit() : undefined} />
+          <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
-        {kind === "expense" && (
-          <>
-            {envelopeField("Sale del sobre")}
-            {!isSplit && accountField("accountId", "Pagaste con", active)}
-          </>
-        )}
         {kind === "income" && (
           <>
             {accountField("accountId", "Entra a", money)}
@@ -440,13 +495,6 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
         </fieldset>
       )}
 
-      {kind === "expense" && !isSplit && active.length > 1 && (
-        <button type="button" className={cn(chip, "self-start")} onClick={startSplit}>
-          <Split className="mr-1 inline size-3.5" aria-hidden="true" />
-          Pagar con varias formas (efectivo + tarjeta…)
-        </button>
-      )}
-
       {payingCard && (
         <div className="space-y-1.5">
           <Label htmlFor="record-installments">¿Cómo lo pagas?</Label>
@@ -478,6 +526,8 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
           <FieldError id="record-installments-error" message={errors.installments?.message} />
         </div>
       )}
+
+      {kind === "expense" && envelopeField(payingCard ? "¿Para qué fue?" : "¿De qué sobre sale?")}
 
       <div className="space-y-1.5">
         <Label htmlFor="record-date">Fecha</Label>
