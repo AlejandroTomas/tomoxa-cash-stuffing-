@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeftRight, Plus } from "lucide-react";
+import { ArrowLeftRight, Plus, Receipt } from "lucide-react";
 import { Page, PageHeader } from "@/components/shell/Page";
 import { SegmentedControl } from "@/components/shell/SegmentedControl";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,7 @@ const VIEW_OPTIONS = [
 export function EnvelopesSection() {
   const { view, setView } = useEnvelopesView();
   const { period, setPeriod } = useEnvelopesPeriod();
-  const { openMove } = useLedgerActions();
+  const { openMove, openRecord } = useLedgerActions();
   const { envelopes, saveStyle, createEnvelope } = useLedgerData();
   /** Sobre a editar; "new" = crear uno. */
   const [editing, setEditing] = useState<EnvelopeItem | "new" | null>(null);
@@ -54,12 +54,20 @@ export function EnvelopesSection() {
       actions={
         view === "list" ? (
           <>
-            <Button variant="outline" className="rounded-lg" onClick={() => setEditing("new")}>
+            <Button variant="outline" className="rounded-lg" aria-label="Nuevo sobre" onClick={() => setEditing("new")}>
               <Plus /> <span className="hidden sm:inline">Nuevo sobre</span>
-              <span className="sm:hidden">Nuevo</span>
             </Button>
-            <Button className="rounded-lg" onClick={() => openMove()}>
-              <ArrowLeftRight /> Mover dinero
+            <Button variant="outline" className="rounded-lg" onClick={() => openMove()}>
+              <ArrowLeftRight />
+              <span>
+                Mover<span className="hidden sm:inline"> dinero</span>
+              </span>
+            </Button>
+            <Button className="rounded-lg" onClick={() => openRecord({ kind: "expense" })}>
+              <Receipt />
+              <span>
+                Registrar<span className="hidden sm:inline"> gasto</span>
+              </span>
             </Button>
           </>
         ) : undefined

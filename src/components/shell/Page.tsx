@@ -40,7 +40,8 @@ export function PageHeader({ title, crumbs, back, description, actions, tabs }: 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1">
+        {/* Ancho mínimo: si no caben las acciones al lado, bajan a su propia fila (no se aplasta el texto). */}
+        <div className="min-w-0 flex-1 basis-56">
           <h1 className="text-2xl leading-8 font-semibold tracking-tight text-foreground pointer-coarse:text-[1.75rem] lg:text-[1.625rem]">{title}</h1>
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
