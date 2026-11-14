@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import "@/styles/globals.css";
@@ -15,6 +15,19 @@ export const metadata: Metadata = {
     template: `%s · ${publicEnv.NEXT_PUBLIC_APP_NAME}`,
   },
   description: "Tus sobres de dinero, compartidos entre tus dispositivos: presupuesto, tarjetas, pagos programados y reportes.",
+  // App instalada en iPhone: barra de estado sólida (el contenido no pasa por debajo).
+  appleWebApp: { capable: true, title: "Ahorroxa", statusBarStyle: "default" },
+};
+
+/**
+ * Color de la barra de estado del teléfono = el de la barra superior de la app.
+ * Sin esto iOS lo toma de lo que haya detrás (el arcoíris) y se ve difuminado.
+ */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1c33" },
+  ],
 };
 
 export default function RootLayout({

@@ -59,7 +59,7 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print flex h-[52px] shrink-0 items-center gap-2 border-b border-divider bg-card/90 px-3 lg:bg-card/70 lg:px-6 lg:backdrop-blur-xl lg:backdrop-saturate-150">
+        <header className="no-print flex h-[52px] shrink-0 items-center gap-2 border-b border-divider bg-card px-3 lg:bg-card/70 lg:px-6 lg:backdrop-blur-xl lg:backdrop-saturate-150">
           <Button variant="ghost" size="icon" className="rounded-lg lg:hidden" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
