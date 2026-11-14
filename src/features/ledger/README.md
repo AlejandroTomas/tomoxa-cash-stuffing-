@@ -137,6 +137,14 @@ components/    RecordMovementDialog (gasto —dividido o a meses—, ingreso, pa
 
 - Compra con tarjeta: gasto del sobre + deuda; el monto se reserva completo en el
   sobre de la tarjeta. Pagar la tarjeta **no** es un gasto (consume la reserva).
+- Una compra **nueva** con tarjeta no puede salir de la reserva de una tarjeta
+  (`checkNewMovement`, `RESERVE_AS_CATEGORY`): entraría y saldría de la misma
+  reserva y la deuda quedaría sin respaldo. El formulario ni la ofrece. Lo que ya
+  está en el libro o en un respaldo solo pasa por `checkMovement`, así que los
+  respaldos viejos se siguen importando.
+- La reserva no se muestra como sobre de gasto: "Apartado antes · + Compras con la
+  tarjeta · + Apartaste a mano · − Pagaste = Apartado para pagar", con la deuda y lo
+  que esté sin respaldo; su acción principal es pagar la tarjeta.
 - Un gasto puede dejar un sobre en negativo (sobregirado); las cuentas de débito y
   efectivo nunca, y la deuda nunca baja de cero.
 - Invariante (probado en cada paso): `Σ sobres = Σ débito + efectivo`.

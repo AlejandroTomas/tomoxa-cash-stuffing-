@@ -7,7 +7,7 @@ import { normalizeEnvelopes } from "../domain/palette";
 import { normalizeSettings, SEED_RESERVE_NAME, startingData, type StartMode } from "../domain/seed";
 import { advanceDate, scheduleDraft } from "../domain/schedules";
 import type { Account, Envelope, LedgerSettings, Movement, ScheduledPayment } from "../domain/types";
-import { checkMovement, type MovementDraft } from "../domain/validation";
+import { checkNewMovement, type MovementDraft } from "../domain/validation";
 import { LedgerRuleError } from "../errors/ledger-errors";
 import type { LedgerData, LedgerRepository } from "../repositories/ledger.repository";
 
@@ -45,7 +45,7 @@ export function createLedgerService({ repository, now, newId, actor }: ServiceDe
         const card = data.accounts.find((account) => account.id === cardId && account.kind === "credit");
         if (card?.card) complete.reserveEnvelopeId = card.card.reserveEnvelopeId;
       }
-      const issue = checkMovement(complete, { ...data, movements: [...data.movements, ...added] });
+      const issue = checkNewMovement(complete, { ...data, movements: [...data.movements, ...added] });
       if (issue) throw new LedgerRuleError(issue);
       added.push({ ...complete, id: newId(), createdAt: at, ...(actor ? { createdBy: actor } : {}) });
     }

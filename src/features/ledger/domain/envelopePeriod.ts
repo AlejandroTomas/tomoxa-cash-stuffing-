@@ -22,6 +22,8 @@ export interface EnvelopePeriodSummary {
   openingMinor: number;
   /** Lo que entró: apartados, ingresos y reservas de compras con tarjeta. */
   inMinor: number;
+  /** De `inMinor`, lo que entró solo por compras con tarjeta (en el sobre de reserva). */
+  purchasesMinor: number;
   /** Lo que se pasó a otros sobres. */
   movedOutMinor: number;
   /** Gastos y mensualidades apartadas para la tarjeta. */
@@ -50,6 +52,7 @@ export function envelopePeriodSummary(envelopeId: string, period: BudgetPeriod, 
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
   let openingMinor = 0;
   let inMinor = 0;
+  let purchasesMinor = 0;
   let movedOutMinor = 0;
   let spentMinor = 0;
   let paidMinor = 0;
@@ -58,7 +61,10 @@ export function envelopePeriodSummary(envelopeId: string, period: BudgetPeriod, 
     for (const effect of effectsOf(movement, accountsById)) {
       if (effect.target !== "envelope" || effect.id !== envelopeId) continue;
       if (movement.date < start) openingMinor += effect.delta;
-      else if (effect.delta > 0) inMinor += effect.delta;
+      else if (effect.delta > 0) {
+        inMinor += effect.delta;
+        if (movement.kind === "expense") purchasesMinor += effect.delta;
+      }
       else if (movement.kind === "cardPayment") paidMinor -= effect.delta;
       else if (movement.kind === "assignment" && !countsAsSpending(movement)) movedOutMinor -= effect.delta;
       else spentMinor -= effect.delta;
@@ -72,6 +78,7 @@ export function envelopePeriodSummary(envelopeId: string, period: BudgetPeriod, 
     end,
     openingMinor,
     inMinor,
+    purchasesMinor,
     movedOutMinor,
     spentMinor,
     paidMinor,

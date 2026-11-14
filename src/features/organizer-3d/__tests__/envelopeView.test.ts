@@ -15,7 +15,7 @@ describe("sobres visibles en el organizador", () => {
   it("las reservas de tarjeta llevan la cara de su tarjeta (nombre y deuda)", () => {
     const data = startingData("sample");
     const faces = cardFaces(data.accounts, computeBalances(data).debt);
-    expect(faces.get("card")).toEqual({ name: "Tarjeta de crédito", debt: computeBalances(data).debt.visa / 100 });
+    expect(faces.get("card")).toEqual({ accountId: "visa", name: "Tarjeta de crédito", debt: computeBalances(data).debt.visa / 100 });
     expect(faces.has("available")).toBe(false);
   });
 });

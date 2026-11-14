@@ -23,6 +23,8 @@ export interface EnvelopeItem {
 
 /** Lo que se imprime en la tarjeta del tarjetero. */
 export interface CardFace {
+  /** Id de la cuenta de la tarjeta (para pagarla). */
+  accountId: string;
   /** Nombre de la tarjeta (la cuenta), p. ej. "Nu". */
   name: string;
   /** Deuda en pesos. */
@@ -34,7 +36,7 @@ export function cardFaces(accounts: readonly Account[], debtMinor: Readonly<Reco
   const faces = new Map<EnvelopeId, CardFace>();
   for (const account of accounts) {
     if (account.archived || !account.card) continue;
-    faces.set(account.card.reserveEnvelopeId, { name: account.name, debt: (debtMinor[account.id] ?? 0) / 100 });
+    faces.set(account.card.reserveEnvelopeId, { accountId: account.id, name: account.name, debt: (debtMinor[account.id] ?? 0) / 100 });
   }
   return faces;
 }

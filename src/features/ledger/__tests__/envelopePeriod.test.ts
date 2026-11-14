@@ -1,6 +1,7 @@
 import { computeBalances } from "../domain/balances";
 import { budgetGoal, budgetRange, budgetStatus } from "../domain/budget";
 import { envelopePeriodSummary } from "../domain/envelopePeriod";
+import { checkMovement, checkMovements, checkNewMovement } from "../domain/validation";
 import { ENVELOPE_PALETTE, envelopeColor, normalizeEnvelopeColor, normalizeEnvelopes } from "../domain/palette";
 import { SEED_ACCOUNTS, SEED_ENVELOPES, seedMovements } from "../domain/seed";
 import type { Account, Envelope, Movement } from "../domain/types";
@@ -61,7 +62,30 @@ describe("envelopePeriodSummary", () => {
   it("el pago de tarjeta se separa del gasto; sin saldo no hay monto por día", () => {
     const paid = [...movements, m({ kind: "cardPayment", amountMinor: 20000, date: "2026-11-12", accountId: "debit", toAccountId: "visa", reserveEnvelopeId: "visa-reserve" })];
     const reserve = envelopePeriodSummary("visa-reserve", "week", { ...context, movements: paid, reversed: computeBalances({ accounts, envelopes, movements: paid }).reversed });
-    expect(reserve).toMatchObject({ inMinor: 20000, spentMinor: 0, paidMinor: 20000, closingMinor: 0, perDayMinor: null });
+    expect(reserve).toMatchObject({ inMinor: 20000, purchasesMinor: 20000, spentMinor: 0, paidMinor: 20000, closingMinor: 0, perDayMinor: null });
+  });
+
+  it("en la reserva separa las compras con tarjeta de lo apartado a mano", () => {
+    const more = [...movements, m({ kind: "assignment", amountMinor: 5000, date: "2026-11-12", envelopeId: "available", toEnvelopeId: "visa-reserve" })];
+    const reserve = envelopePeriodSummary("visa-reserve", "week", { ...context, movements: more });
+    expect(reserve).toMatchObject({ inMinor: 25000, purchasesMinor: 20000 });
+    expect(envelopePeriodSummary("food", "week", context).purchasesMinor).toBe(0);
+  });
+});
+
+describe("compra con tarjeta desde su reserva", () => {
+  const envelopes: Envelope[] = ["available", "food", "visa-reserve"].map((id, order) => ({ id, name: id === "visa-reserve" ? "Visa" : id, description: "", color: "#635bff", icon: "wallet", order, archived: false }));
+  const snapshot = { accounts, envelopes, movements: [m({ kind: "income", amountMinor: 100000, date: "2026-11-02", accountId: "debit", envelopeId: "available" })] };
+  const fromReserve = { kind: "expense" as const, amountMinor: 29900, date: "2026-11-08", concept: "Telcel", accountId: "visa", envelopeId: "visa-reserve", reserveEnvelopeId: "visa-reserve" };
+
+  it("no se registra: el sobre es para qué fue y la reserva se llena sola", () => {
+    expect(checkNewMovement(fromReserve, snapshot)).toMatchObject({ code: "RESERVE_AS_CATEGORY", field: "envelopeId" });
+    expect(checkMovements([fromReserve], snapshot)?.issue.code).toBe("RESERVE_AS_CATEGORY");
+    expect(checkNewMovement({ ...fromReserve, envelopeId: "food" }, snapshot)).toBeNull();
+  });
+
+  it("pero lo que ya está en el libro o en un respaldo sigue siendo válido", () => {
+    expect(checkMovement(fromReserve, snapshot)).toBeNull();
   });
 });
 

@@ -50,7 +50,7 @@ export function EnvelopeCard({ item, summary, budget, selected = false, onSelect
       type="button"
       data-envelope={item.id}
       aria-pressed={selected}
-      aria-label={`${item.name}: te quedan ${formatMinor(summary.closingMinor)}${overdrawn ? " (sobregirado)" : ""}`}
+      aria-label={`${item.name}: ${item.card ? "apartado para pagar" : "te quedan"} ${formatMinor(summary.closingMinor)}${overdrawn ? " (sobregirado)" : ""}`}
       onClick={onSelect}
       style={cardSurface(item.color)}
       className={cn(
@@ -83,7 +83,7 @@ export function EnvelopeCard({ item, summary, budget, selected = false, onSelect
       </span>
 
       <span className="flex flex-col gap-0.5">
-        <span className="text-[0.7rem] font-medium tracking-[0.08em] uppercase opacity-75">Te queda</span>
+        <span className="text-[0.7rem] font-medium tracking-[0.08em] uppercase opacity-75">{item.card ? "Apartado para pagar" : "Te queda"}</span>
         <span className="text-[1.75rem] leading-8 font-semibold tracking-tight tabular-nums">{formatMinor(summary.closingMinor)}</span>
       </span>
 

@@ -163,6 +163,10 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
   const envelopeBalance = balances.envelopes[envelopeId] ?? 0;
   const overdraft = kind === "expense" && months === 1 && amountMinor > 0 && envelopeBalance - amountMinor < 0 ? amountMinor - Math.max(0, envelopeBalance) : 0;
   const splitSum = splits.reduce((sum, split) => sum + (parseAmountMinor(split.amount) ?? 0), 0);
+  // Con tarjeta, el sobre es "para qué fue": las reservas de tarjetas no se ofrecen (ahí se aparta solo).
+  const withCredit = kind === "expense" && (isSplit ? splits.map((split) => split.accountId) : [accountId]).some((id) => credit.some((account) => account.id === id));
+  const reserveIds = useMemo(() => new Set(credit.flatMap((account) => (account.card ? [account.card.reserveEnvelopeId] : []))), [credit]);
+  const envelopeOptions = withCredit ? envelopes.filter((envelope) => !reserveIds.has(envelope.id) || envelope.id === envelopeId) : envelopes;
 
   /** Dividir: la cuenta elegida con todo el monto y una segunda forma de pago para repartir. */
   const startSplit = () => {
@@ -229,7 +233,7 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
               <SelectValue placeholder="Elige un sobre" />
             </SelectTrigger>
             <SelectContent>
-              {envelopes.map((envelope) => {
+              {envelopeOptions.map((envelope) => {
                 const balance = balances.envelopes[envelope.id] ?? 0;
                 return (
                   <SelectItem key={envelope.id} value={envelope.id}>
@@ -244,6 +248,11 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
         )}
       />
       <FieldError id="record-envelope-error" message={errors.envelopeId?.message} />
+      {payingCard && months === 1 && !errors.envelopeId && (
+        <p className="text-xs text-muted-foreground">
+          Para qué fue. Se descuenta de ese sobre y se aparta solo en la reserva de {payingCard.account.name} para pagarla.
+        </p>
+      )}
     </div>
   );
 

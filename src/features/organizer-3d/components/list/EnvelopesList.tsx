@@ -215,7 +215,7 @@ type Direction = "all" | "in" | "out";
 /** Cómo se llama cada renglón de la cuenta según el tipo de sobre. */
 function tallyLabels(item: EnvelopeItem) {
   if (item.id === UNASSIGNED_ENVELOPE_ID) return { in: "Entró", movedOut: "Repartiste a sobres", spent: "Gastaste", paid: "Pagaste tarjeta" };
-  if (item.card) return { in: "Reservaste", movedOut: "Pasaste a otros sobres", spent: "Gastaste", paid: `Pagaste ${item.card.name}` };
+  if (item.card) return { in: "Apartaste a mano", movedOut: "Pasaste a otros sobres", spent: "Salió para gastos", paid: `Pagaste ${item.card.name}` };
   return { in: "Apartaste", movedOut: "Pasaste a otros sobres", spent: "Gastaste", paid: "Pagaste tarjeta" };
 }
 
@@ -270,13 +270,28 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
       },
     });
 
-  const rows: { label: string; sign: string; value: number; show: boolean }[] = [
-    { label: "Venías con", sign: "", value: summary.openingMinor, show: true },
-    { label: labels.in, sign: "+", value: summary.inMinor, show: true },
-    { label: labels.movedOut, sign: "−", value: summary.movedOutMinor, show: summary.movedOutMinor > 0 },
-    { label: labels.spent, sign: "−", value: summary.spentMinor, show: true },
-    { label: labels.paid, sign: "−", value: summary.paidMinor, show: summary.paidMinor > 0 },
-  ];
+  // La reserva de una tarjeta no es un sobre de gasto: ahí entran tus compras con la tarjeta y sale el pago.
+  const card = item.card;
+  const manualInMinor = summary.inMinor - summary.purchasesMinor;
+  const rows: { label: string; sign: string; value: number; show: boolean }[] = card
+    ? [
+        { label: `Apartado antes de ${current}`, sign: "", value: summary.openingMinor, show: true },
+        { label: `Compras con ${card.name}`, sign: "+", value: summary.purchasesMinor, show: true },
+        { label: labels.in, sign: "+", value: manualInMinor, show: manualInMinor > 0 },
+        { label: labels.movedOut, sign: "−", value: summary.movedOutMinor, show: summary.movedOutMinor > 0 },
+        { label: labels.spent, sign: "−", value: summary.spentMinor, show: summary.spentMinor > 0 },
+        { label: labels.paid, sign: "−", value: summary.paidMinor, show: true },
+      ]
+    : [
+        { label: "Venías con", sign: "", value: summary.openingMinor, show: true },
+        { label: labels.in, sign: "+", value: summary.inMinor, show: true },
+        { label: labels.movedOut, sign: "−", value: summary.movedOutMinor, show: summary.movedOutMinor > 0 },
+        { label: labels.spent, sign: "−", value: summary.spentMinor, show: true },
+        { label: labels.paid, sign: "−", value: summary.paidMinor, show: summary.paidMinor > 0 },
+      ];
+  const closingLabel = card ? "Apartado para pagar" : "Te queda";
+  const debtMinor = card ? Math.round(card.debt * 100) : 0;
+  const unbackedMinor = Math.max(0, debtMinor - Math.max(0, summary.closingMinor));
 
   return (
     <section aria-label={`Detalle de ${item.name}`} className="flex flex-col gap-5 px-5">
@@ -297,7 +312,7 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
       {/* Las dos cifras que importan: lo que queda y lo que se fue en el periodo. */}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-border px-4 py-3">
-          <p className="text-xs text-muted-foreground">Te queda</p>
+          <p className="text-xs text-muted-foreground">{closingLabel}</p>
           <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", summary.closingMinor < 0 ? "text-destructive" : "text-foreground")}>{formatMinor(summary.closingMinor)}</p>
           {forSpending && summary.perDayMinor !== null && (
             <p className="text-xs text-muted-foreground tabular-nums">
@@ -305,11 +320,21 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
             </p>
           )}
         </div>
-        <div className="rounded-2xl border border-border px-4 py-3">
-          <p className="text-xs text-muted-foreground">Gastaste {current}</p>
-          <p className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{formatMinor(summary.spentMinor)}</p>
-          <p className="text-xs text-muted-foreground tabular-nums">{range}</p>
-        </div>
+        {card ? (
+          <div className="rounded-2xl border border-border px-4 py-3">
+            <p className="text-xs text-muted-foreground">Debes en {card.name}</p>
+            <p className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{formatMinor(debtMinor)}</p>
+            <p className={cn("text-xs tabular-nums", unbackedMinor > 0 ? "text-destructive" : "text-muted-foreground")}>
+              {unbackedMinor > 0 ? `${formatMinor(unbackedMinor)} sin respaldo` : "Todo respaldado"}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border px-4 py-3">
+            <p className="text-xs text-muted-foreground">Gastaste {current}</p>
+            <p className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">{formatMinor(summary.spentMinor)}</p>
+            <p className="text-xs text-muted-foreground tabular-nums">{range}</p>
+          </div>
+        )}
       </div>
 
       {summary.closingMinor < 0 && (
@@ -340,7 +365,8 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
             ))}
           <div className="flex items-center justify-between gap-3 border-t border-divider py-2.5">
             <dt className="font-semibold text-foreground">
-              <span className="inline-block w-3">=</span>Te queda
+              <span className="inline-block w-3">=</span>
+              {closingLabel}
             </dt>
             <dd className={cn("font-semibold tabular-nums", summary.closingMinor < 0 ? "text-destructive" : "text-foreground")}>{formatMinor(summary.closingMinor)}</dd>
           </div>
@@ -358,15 +384,15 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
         </div>
       )}
 
-      {item.card && (
-        <div className="flex items-center gap-3 rounded-xl bg-fill px-4 py-3 text-sm">
-          <CreditCard className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span className="flex-1">
-            Reserva para pagar <span className="font-medium">{item.card.name}</span> · debes <span className="font-medium tabular-nums">{formatMinor(Math.round(item.card.debt * 100))}</span>
-          </span>
-          <Link href="/cuentas" className="font-medium text-link underline-offset-2 hover:underline">
-            Ver tarjeta
-          </Link>
+      {card && (
+        <div className="flex items-start gap-3 rounded-xl bg-fill px-4 py-3 text-sm">
+          <CreditCard className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <p className="flex-1 text-muted-foreground">
+            Aquí no se registran gastos. Cuando compras con <span className="font-medium text-foreground">{card.name}</span>, eliges el sobre de lo que compraste (Despensa, Gasolina…) y ese dinero se aparta aquí solo, listo para pagarla.{" "}
+            <Link href="/cuentas" className="font-medium whitespace-nowrap text-link underline-offset-2 hover:underline">
+              Ver tarjeta
+            </Link>
+          </p>
         </div>
       )}
 
@@ -378,6 +404,15 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
             </Button>
             <Button variant="outline" className="rounded-lg" onClick={() => openMove({ from: item.id })}>
               <ArrowLeftRight /> Repartir
+            </Button>
+          </>
+        ) : card ? (
+          <>
+            <Button className="rounded-lg" onClick={() => openRecord({ kind: "cardPayment", toAccountId: card.accountId })}>
+              <CreditCard /> Pagar {card.name}
+            </Button>
+            <Button variant="outline" className="rounded-lg" onClick={() => openMove({ to: item.id })}>
+              <ArrowLeftRight /> Apartar aquí
             </Button>
           </>
         ) : (

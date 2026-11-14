@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { archiveEnvelope, cancelMovement, recordMovement, saveEnvelope } from "@/features/ledger/ledgerSlice";
 import { selectAccounts, selectActiveEnvelopes, selectBalances, selectBudgets, selectEnvelopes, selectLedgerLoaded, selectMovements } from "@/features/ledger/selector";
-import { checkMovement, type MovementDraft } from "@/features/ledger/domain/validation";
+import { checkNewMovement, type MovementDraft } from "@/features/ledger/domain/validation";
 import type { Envelope, Movement } from "@/features/ledger/domain/types";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { toLocalIsoDate } from "@/utils/localDate";
@@ -46,7 +46,7 @@ export function useLedgerData() {
   const activityFor = useCallback((id: EnvelopeId) => summarizeActivity(documentsFor(id)), [documentsFor]);
 
   /** Valida un movimiento con las mismas reglas que el servicio (antes de animar). */
-  const checkDraft = useCallback((draft: MovementDraft) => checkMovement(draft, { accounts, envelopes: allEnvelopes, movements }), [accounts, allEnvelopes, movements]);
+  const checkDraft = useCallback((draft: MovementDraft) => checkNewMovement(draft, { accounts, envelopes: allEnvelopes, movements }), [accounts, allEnvelopes, movements]);
 
   const record = useCallback((draft: MovementDraft) => dispatch(recordMovement(draft)).unwrap(), [dispatch]);
 

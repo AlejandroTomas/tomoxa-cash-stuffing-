@@ -20,7 +20,8 @@ export type IssueCode =
   | "UNKNOWN_MOVEMENT"
   | "ALREADY_REVERSED"
   | "NOT_REVERSIBLE"
-  | "INVALID_INSTALLMENTS";
+  | "INVALID_INSTALLMENTS"
+  | "RESERVE_AS_CATEGORY";
 
 /** Por qué no se puede registrar. `message` es seguro para mostrar; `field` señala el campo. */
 export interface LedgerIssue {
@@ -172,13 +173,36 @@ export function checkMovement(draft: MovementDraft, snapshot: LedgerSnapshot): L
 }
 
 /**
+ * Reglas extra para lo que se registra hoy (no para lo que ya está en el libro
+ * o en un respaldo: eso solo pasa por `checkMovement`).
+ *
+ * - Una compra con tarjeta no sale de la reserva de una tarjeta: el sobre dice
+ *   para qué fue (Despensa, Gasolina…) y la app aparta solo en la reserva. Si
+ *   saliera de la reserva, entraría y saldría de ella misma: la deuda crece sin respaldo.
+ */
+export function checkNewMovement(draft: MovementDraft, snapshot: LedgerSnapshot): LedgerIssue | null {
+  if (draft.kind === "expense") {
+    const account = snapshot.accounts.find((candidate) => candidate.id === draft.accountId);
+    const reserveOf = snapshot.accounts.find((candidate) => candidate.card?.reserveEnvelopeId === draft.envelopeId);
+    if (account?.kind === "credit" && reserveOf) {
+      return {
+        code: "RESERVE_AS_CATEGORY",
+        field: "envelopeId",
+        message: `Elige el sobre de lo que compraste (Despensa, Gasolina…). ${reserveOf.name} es la reserva de la tarjeta: ahí se aparta solo.`,
+      };
+    }
+  }
+  return checkMovement(draft, snapshot);
+}
+
+/**
  * Varios movimientos que se guardan juntos (pago dividido): cada uno se prueba
  * con los anteriores ya aplicados. Devuelve el primer problema y su posición.
  */
 export function checkMovements(drafts: readonly MovementDraft[], snapshot: LedgerSnapshot): { index: number; issue: LedgerIssue } | null {
   const applied: Movement[] = [];
   for (const [index, draft] of drafts.entries()) {
-    const issue = checkMovement(draft, { ...snapshot, movements: [...snapshot.movements, ...applied] });
+    const issue = checkNewMovement(draft, { ...snapshot, movements: [...snapshot.movements, ...applied] });
     if (issue) return { index, issue };
     applied.push({ ...draft, id: `__candidate-${index}__`, createdAt: "" });
   }
