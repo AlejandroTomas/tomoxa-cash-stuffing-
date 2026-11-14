@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, Search } from "lucide-react";
 import { BrandRibbon } from "@/components/brand/BrandRibbon";
@@ -34,6 +34,7 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   // Se decide ya montado para que el HTML del servidor y el del cliente coincidan.
   const isClient = useIsClient();
   const shortcut = isClient && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
@@ -50,13 +51,15 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
   }, []);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background print:block print:h-auto print:overflow-visible">
+    <div className="relative isolate flex h-dvh overflow-hidden bg-background print:block print:h-auto print:overflow-visible">
+      {/* El arcoíris cruza toda la ventana, detrás de todo; menú y barra son vidrio para que se vea. */}
+      <BrandRibbon scrollRef={mainRef} />
       <aside className="no-print hidden w-[248px] shrink-0 border-r border-divider bg-sidebar/80 backdrop-blur-xl backdrop-saturate-150 lg:block">
         <Sidebar sections={sections} pathname={pathname} brand={brand} footer={sidebarFooter} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print flex h-[52px] shrink-0 items-center gap-2 border-b border-divider bg-card px-3 lg:px-6">
+        <header className="no-print flex h-[52px] shrink-0 items-center gap-2 border-b border-divider bg-card/70 px-3 backdrop-blur-xl backdrop-saturate-150 lg:px-6">
           <Button variant="ghost" size="icon" className="rounded-lg lg:hidden" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
@@ -76,9 +79,7 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
           <div className="ml-auto flex items-center gap-1 sm:gap-2">{topbarEnd}</div>
         </header>
 
-        <main id="contenido" className="relative isolate flex-1 overflow-x-hidden overflow-y-auto overscroll-contain print:overflow-visible">
-          {/* La cinta arcoíris asoma detrás del encabezado de cada página (las tarjetas blancas la tapan). */}
-          <BrandRibbon className="inset-x-0 top-0 -z-10 h-80 print:hidden" />
+        <main ref={mainRef} id="contenido" className="relative flex-1 overflow-x-hidden overflow-y-auto overscroll-contain print:overflow-visible">
           {children}
         </main>
       </div>

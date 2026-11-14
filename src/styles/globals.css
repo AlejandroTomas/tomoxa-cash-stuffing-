@@ -68,6 +68,8 @@
   --elevation-float: 0 0 0 1px oklch(0.4 0.05 255 / 5%), 0 13px 27px -5px oklch(0.35 0.08 270 / 20%), 0 8px 16px -8px oklch(0 0 0 / 22%);
   /* Degradado de marca: arcoíris cálido y eléctrico (igual en ambos temas). */
   --gradient-brand: linear-gradient(100deg, #635bff 0%, #a960ee 22%, #ff5996 48%, #ff8a3d 74%, #ffcb57 100%);
+  /* El mismo arcoíris a lo largo (para la cinta diagonal que cruza la ventana). */
+  --gradient-brand-flow: linear-gradient(180deg, #635bff 0%, #a960ee 22%, #ff5996 48%, #ff8a3d 74%, #ffcb57 100%);
 
   /* State colors (oklch) */
   --sileo-state-success: oklch(0.723 0.219 142.136);
@@ -312,4 +314,8 @@ body {
 /* Degradado arcoíris de la marca (fondos, barras, texto con bg-clip-text). */
 @utility bg-gradient-brand {
   background-image: var(--gradient-brand);
+}
+
+@utility bg-gradient-brand-flow {
+  background-image: var(--gradient-brand-flow);
 }

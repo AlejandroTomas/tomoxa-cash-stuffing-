@@ -51,7 +51,7 @@ export function LoginScreen() {
 
   return (
     <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background px-4 py-10">
-      <BrandRibbon className="inset-0 -z-10" />
+      <BrandRibbon />
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <AhorroxaMark className="size-14" />

@@ -26,7 +26,7 @@ En oklch, con dos juegos (`:root` y `.dark`). **Se usan por nombre, nunca por va
 | Texto | `foreground`, `muted-foreground`, `*-foreground` | Principal y secundario |
 | Acento | `primary`, `secondary`, `accent`, `muted` | Acciones y realces. `primary` es **amarillo eléctrico**: solo de fondo (botón principal, FAB, selección) con `primary-foreground` (azul marino) encima. Nunca como texto ni línea fina sobre blanco: no se lee |
 | Enlace | `link` | Texto de enlace, barras de avance y realces finos (índigo eléctrico). En lugar de `text-primary` |
-| Marca | `bg-gradient-brand` (`--gradient-brand`) | Degradado arcoíris (índigo → violeta → rosa → naranja → amarillo): cinta del encabezado (`BrandRibbon`), marca activa del menú, nombre del usuario. Igual en ambos temas |
+| Marca | `bg-gradient-brand` (`--gradient-brand`) | Degradado arcoíris (índigo → violeta → rosa → naranja → amarillo): cinta fija que cruza toda la ventana en diagonal detrás de menú, barra y contenido (`BrandRibbon` en `AppShell`, con leve paralaje al desplazarse; menú y barra son vidrio translúcido para que se vea), marca activa del menú, nombre del usuario. Igual en ambos temas |
 | Cartera | `wallet`, `wallet-foreground`, `wallet-muted` | La cartera de Sobres (azul marino) |
 | Estado | `destructive`, `success`, `warning`, `info` (+ `*-foreground`) | Error y riesgo; éxito; aviso; información. Fondo suave: `bg-success/15` |
 | Trazo | `border`, `input`, `ring` | Bordes, campos, foco |
