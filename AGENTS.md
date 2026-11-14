@@ -35,7 +35,8 @@ pnpm build                   # además detecta lo que tsc no (p. ej. server-only
 | **Sobres** (`/sobres`, `features/organizer-3d`) | Vista de lista (por defecto) con el detalle de cada sobre, o vista 3D opcional: carpeta, cajonera o archivador (Three.js + GSAP, se carga solo si se elige). `/organizer` redirige a `/sobres`. Guía: su `README.md` |
 | **Libro** (`features/ledger`) | Cuentas, sobres, movimientos, tarjetas, MSI, presupuestos, programados, reportes, importar/exportar y respaldo. Reglas en el servidor, datos en MongoDB. Guía: su `README.md` |
 | **Sesión** (`features/auth`, `core/auth`, `src/proxy.ts`) | Usuarios fijos en `AUTH_USERS` (sin registro), contraseñas scrypt, cookie firmada 60 días, freno de intentos. `proxy.ts` manda a `/login` sin sesión |
-| **API propia** (`app/api/**`) | `auth/*`, `ledger/*` (todas exigen sesión con `requireUser`) y `health` |
+| **Errores de los dispositivos** (`features/diagnostics`) | Cada navegador guarda sus errores en una outbox (localStorage) y los sube a Mongo (`client_errors`, se borran solos a los 90 días): lo de `reportError`, excepciones sin atrapar y cierres de golpe de la pestaña. Se ven en Ajustes → Errores desde cualquier dispositivo. Guía: su `README.md` |
+| **API propia** (`app/api/**`) | `auth/*`, `ledger/*`, `diagnostics/errors` (todas exigen sesión con `requireUser`) y `health` |
 | **Marca** | `src/app/icon.svg` (favicon e íconos de la app, de ahí salen los PNG y el `.ico` de `public/`), `AhorroxaMark` en la barra, `app/manifest.ts`, `NEXT_PUBLIC_APP_NAME` |
 
 Nombres internos que **no se renombran** aunque digan "aurora": la base
@@ -101,7 +102,8 @@ Especificación: **`.ia/context/sistema-diseno.md`**. En corto:
 | Necesitas | Está en | Guía |
 |---|---|---|
 | Errores tipados y mensaje seguro | `core/errors` | — |
-| Reportar errores | `core/logger` (`reportError`, `registerErrorSink`) | — |
+| Reportar errores | `core/logger` (`reportError`, `registerErrorSink`); los de los navegadores llegan solos a Ajustes → Errores | `features/diagnostics/README.md` |
+| Un id nuevo en el cliente | `utils/newId` (nunca `crypto.randomUUID()`: no existe en el teléfono por `http://192.168…`) | — |
 | Responder desde `app/api` | `core/http/server` (`route`, `ok`, `parseJson`) | `app/api/ledger/_lib/handler.ts` |
 | Llamar a la API propia | `core/http/client` (`http.get/post/put`) — solo desde `repositories/` | `features/ledger/repositories/ledger.api.ts` |
 | Sesión en un Route Handler | `core/auth/server` (`requireUser`) | `app/api/auth/*` |

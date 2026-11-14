@@ -71,6 +71,12 @@ Para revisar: `grep -rnE "(bg|text|border|ring|from|to|via)-(white|black|gray|sl
   tarjetas con tono dentro de una card: `rounded-xl bg-background p-3`.
 - **Celular:** el menú es una hoja (hamburguesa), las tablas pasan a listas y la acción
   principal es el botón flotante (FAB) abajo a la derecha. Escala táctil con `pointer-coarse:`.
+- **Efectos caros solo en computadora (`lg:`).** `blur-*`, `backdrop-blur-*` y
+  `mix-blend-*` en capas grandes, fijas o repetidas (cada tarjeta de una lista) se comen
+  la memoria de la GPU: Safari en un iPhone de 4 GB cierra la pestaña al desplazarse
+  ("Ocurrió un problema varias veces"). En teléfono: fondos sólidos casi opacos
+  (`bg-card/90`) y bordes suaves con `mask-image` en vez de `blur`. Así están la cinta
+  (`BrandRibbon`), la barra superior y las tarjetas de sobres.
 
 ## Radios
 

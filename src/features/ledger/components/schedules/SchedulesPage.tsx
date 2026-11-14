@@ -26,6 +26,7 @@ import { formatDay } from "../format";
 import { IncomeSettings } from "../settings/IncomeSettings";
 import { ConfirmScheduleDialog } from "./ConfirmScheduleDialog";
 import { ScheduleDialog } from "./ScheduleDialog";
+import { newId } from "@/utils/newId";
 
 type Tab = "payments" | "income";
 
@@ -49,7 +50,7 @@ export function SchedulesPage() {
   const suggestions = useAppSelector((state) => selectRecurringSuggestions(state, today));
   const [tab, setTab] = useState<Tab>("payments");
   const defaultAccount = accounts.find((account) => !account.archived && account.kind === "debit")?.id ?? "";
-  const blank = (defaults: Partial<ScheduledPayment> = {}) => ({ schedule: newSchedule(crypto.randomUUID(), today, { accountId: defaultAccount, envelopeId: UNASSIGNED_ENVELOPE_ID, ...defaults }), isNew: true });
+  const blank = (defaults: Partial<ScheduledPayment> = {}) => ({ schedule: newSchedule(newId(), today, { accountId: defaultAccount, envelopeId: UNASSIGNED_ENVELOPE_ID, ...defaults }), isNew: true });
   // /programados?nuevo=1 (desde la paleta ⌘K) llega con el formulario abierto.
   const [editing, setEditing] = useState<{ schedule: ScheduledPayment; isNew: boolean } | null>(() => (params.get("nuevo") === "1" ? blank() : null));
   const [confirming, setConfirming] = useState<ScheduledPayment | null>(null);

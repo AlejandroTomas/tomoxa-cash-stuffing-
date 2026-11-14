@@ -14,6 +14,7 @@ import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { saveLedgerSettings } from "../../ledgerSlice";
 import { selectAccounts, selectLedgerSettings } from "../../selector";
 import { WEEKDAYS } from "../format";
+import { newId } from "@/utils/newId";
 
 const incomeFormSchema = z.object({
   incomes: z.array(
@@ -123,7 +124,7 @@ export function IncomeSettings() {
         })}
       </ul>
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" variant="ghost" className="rounded-lg" onClick={() => append({ id: crypto.randomUUID(), label: "", weekday: "5", accountId: money[0]?.id ?? "" })}>
+        <Button type="button" size="sm" variant="ghost" className="rounded-lg" onClick={() => append({ id: newId(), label: "", weekday: "5", accountId: money[0]?.id ?? "" })}>
           <Plus /> Agregar
         </Button>
         <Button type="submit" size="sm" variant="outline" className="ml-auto rounded-lg" disabled={!isDirty || saving}>

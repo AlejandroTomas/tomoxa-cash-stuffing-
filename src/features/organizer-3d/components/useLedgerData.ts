@@ -10,6 +10,7 @@ import { toLocalIsoDate } from "@/utils/localDate";
 import { documentsFromLedger, summarizeActivity } from "../domain/document";
 import { toneFor, type EnvelopeStyle } from "../domain/envelopeStyle";
 import { cardFaces, toEnvelopeItem, visibleEnvelopes, type EnvelopeId, type EnvelopeItem } from "../domain/envelopeView";
+import { newId } from "@/utils/newId";
 
 /**
  * El libro (feature `ledger`) visto por el organizador: sobres activos con su
@@ -68,7 +69,7 @@ export function useLedgerData() {
   );
 
   const createEnvelope = useCallback(
-    (style: EnvelopeStyle): Promise<Envelope> => dispatch(saveEnvelope({ id: crypto.randomUUID(), ...style, order: 0, archived: false })).unwrap(),
+    (style: EnvelopeStyle): Promise<Envelope> => dispatch(saveEnvelope({ id: newId(), ...style, order: 0, archived: false })).unwrap(),
     [dispatch],
   );
 

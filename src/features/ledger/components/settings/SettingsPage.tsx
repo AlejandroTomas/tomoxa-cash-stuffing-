@@ -4,6 +4,7 @@ import { Page, PageHeader } from "@/components/shell/Page";
 import { SegmentedControl } from "@/components/shell/SegmentedControl";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/core/toast";
+import { ErrorsSection } from "@/features/diagnostics/components/ErrorsSection";
 import { selectMembers, selectSessionUser } from "@/features/auth/selector";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { saveLedgerSettings } from "../../ledgerSlice";
@@ -62,6 +63,12 @@ export function SettingsPage() {
       <Card>
         <CardContent>
           <BackupSection />
+        </CardContent>
+      </Card>
+
+      <Card id="errores" className="scroll-mt-20">
+        <CardContent>
+          <ErrorsSection />
         </CardContent>
       </Card>
 

@@ -68,7 +68,7 @@ export function EnvelopeCard({ item, summary, budget, selected = false, onSelect
 
       <span className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2.5">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/20 ring-1 ring-white/25 backdrop-blur-sm">
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/20 ring-1 ring-white/25">
             <Icon className="size-[1.125rem]" strokeWidth={2} />
           </span>
           <span className="truncate text-[0.95rem] font-semibold tracking-tight">{item.name}</span>

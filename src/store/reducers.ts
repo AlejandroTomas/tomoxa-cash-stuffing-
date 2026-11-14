@@ -1,6 +1,7 @@
 import { combineReducers } from "@reduxjs/toolkit";
 
 import authReducer from "@/features/auth/authSlice";
+import diagnosticsReducer from "@/features/diagnostics/diagnosticsSlice";
 import ledgerReducer from "@/features/ledger/ledgerSlice";
 import loadingReducer from "./loadingSlice";
 
@@ -16,6 +17,8 @@ export const reducers = combineReducers({
   auth: authReducer,
   /** Libro de movimientos (organizador de sobres). */
   ledger: ledgerReducer,
+  /** Errores de los dispositivos (Ajustes → Errores). */
+  diagnostics: diagnosticsReducer,
 });
 
 export type RootState = ReturnType<typeof reducers>;
