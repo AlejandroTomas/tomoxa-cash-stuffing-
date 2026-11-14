@@ -9,7 +9,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 # Ahorroxa — archivo de inicio
 
 Organizador de sobres de dinero (cash stuffing) personal y compartido: un libro
-en línea (MongoDB) para dos usuarios fijos, con organizador 3D, reportes, pagos
+en línea (MongoDB) para usuarios fijos (hoy: alejandro, edith y familia para la PC), con organizador 3D, reportes, pagos
 programados e importación de estados de cuenta. Lo que no se negocia es la
 arquitectura por capas y el sistema de diseño.
 
@@ -20,7 +20,7 @@ MongoDB (driver oficial) · Dexie (solo para leer el libro viejo del navegador).
 ```bash
 pnpm install
 cp .env.example .env.local   # MONGODB_URI, AUTH_SECRET, AUTH_USERS (validados en src/core/env/schema.ts)
-pnpm users alejandro:Alejandro familia:Familia   # contraseñas nuevas → línea AUTH_USERS
+pnpm users alejandro:Alejandro familia:Familia edith:Edith   # contraseñas nuevas → línea AUTH_USERS
 pnpm dev                     # http://localhost:3000
 pnpm verify                  # tipos + lint + tests. Antes de cada commit.
 pnpm build                   # además detecta lo que tsc no (p. ej. server-only en el cliente)

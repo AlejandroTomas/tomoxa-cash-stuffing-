@@ -2,7 +2,7 @@
 /**
  * Genera usuarios para AUTH_USERS (sin registro: la app es personal).
  *
- *   pnpm users alejandro:Alejandro familia:Familia
+ *   pnpm users alejandro:Alejandro familia:Familia edith:Edith
  *
  * Imprime una contraseña nueva por usuario (guárdala: no se puede recuperar) y
  * la línea AUTH_USERS lista para `.env.local` o la configuración del hosting.

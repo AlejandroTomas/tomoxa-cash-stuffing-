@@ -23,7 +23,7 @@ componente → thunk → ledgerRemoteService → ledger.api (HTTP) → app/api/l
   volver a la app y al recuperar red (`refreshLedger`, silencioso). Una recarga que
   empezó antes de una escritura no la pisa (`writes`/`refreshBase` en el slice).
 - **Versión sin servidor:** si en el navegador quedó un libro en IndexedDB
-  (`aurora-ledger`), el diálogo de inicio ofrece subirlo (`uploadLocalLedger`).
+  (`aurora-ledger`), el diálogo de inicio ofrece subirlo (`uploadLocalLedger`). Si el libro en línea ya empezó, el mismo botón está en Ajustes → Respaldo (reemplaza el libro en línea, con confirmación).
 
 | Colección (Mongo) | Contenido |
 |---|---|

@@ -1,20 +1,32 @@
 "use client";
 
-import { useRef } from "react";
-import { Download, Eraser, RotateCcw, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CloudUpload, Download, Eraser, RotateCcw, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/core/toast";
 import { useAppDispatch } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
 import { showDialog } from "@/utils/dialogService";
 import { backupFileName } from "../../domain/backup";
-import { exportLedger, importLedger, startLedger } from "../../ledgerSlice";
+import { exportLedger, findLocalLedger, importLedger, startLedger, uploadLocalLedger } from "../../ledgerSlice";
 
-/** Descargar el libro, reemplazarlo con un respaldo, empezar de cero o volver a los datos de ejemplo. */
+/**
+ * Descargar el libro, reemplazarlo con un respaldo, subir el libro que quedó en
+ * este navegador (versión sin servidor), empezar de cero o volver al ejemplo.
+ */
 export function BackupSection() {
   const dispatch = useAppDispatch();
   const fileRef = useRef<HTMLInputElement>(null);
   const today = useToday();
+  // El libro de la versión anterior guardado en este navegador (si hay).
+  const [local, setLocal] = useState<{ movements: number; envelopes: number } | null>(null);
+
+  useEffect(() => {
+    void dispatch(findLocalLedger())
+      .unwrap()
+      .then(setLocal)
+      .catch(() => setLocal(null));
+  }, [dispatch]);
 
   const download = async () => {
     try {
@@ -71,6 +83,30 @@ export function BackupSection() {
         </h3>
         <p className="text-xs text-muted-foreground">Tu libro vive en línea y se comparte entre tus dispositivos. Descarga un respaldo de vez en cuando para tener una copia tuya.</p>
       </div>
+      {local && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-fill px-4 py-3 text-sm">
+          <CloudUpload className="size-4 text-muted-foreground" aria-hidden="true" />
+          <p className="min-w-0 flex-1">
+            En este navegador quedó tu libro de la versión anterior: <span className="font-medium tabular-nums">{local.envelopes} sobres y {local.movements} movimientos</span>.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-lg"
+            onClick={() =>
+              replaceWith(
+                "¿Subir el libro de este navegador?",
+                `Se reemplazan los sobres, cuentas y movimientos del libro en línea (para todos) por los ${local.envelopes} sobres y ${local.movements} movimientos guardados aquí. Si ya registraste algo en línea, descarga antes un respaldo.`,
+                "Subir y reemplazar",
+                () => dispatch(uploadLocalLedger(new Date().toISOString())).unwrap(),
+                "Listo: tu libro ya está en línea.",
+              )
+            }
+          >
+            <CloudUpload /> Subir lo de este navegador
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" className="rounded-lg" onClick={() => void download()}>
           <Download /> Descargar
