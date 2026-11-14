@@ -6,13 +6,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BookOpen, ChevronRight } from "lucide-react";
 import { toast } from "@/core/toast";
 import type { EnvelopeStyle } from "../domain/envelopeStyle";
-import { AccountsSheet } from "@/features/ledger/components/AccountsSheet";
 import { RecordMovementDialog, type RecordDefaults } from "@/features/ledger/components/RecordMovementDialog";
-import { usePaymentReminders } from "@/features/ledger/components/PaymentReminders";
 import { UNASSIGNED_ENVELOPE_ID } from "@/features/ledger/domain/envelopes";
-import { paymentDueSoon } from "@/features/ledger/domain/cards";
-import { selectCardSummaries, selectLedgerHealth, selectMoneyBreakdown } from "@/features/ledger/selector";
-import { toLocalIsoDate } from "@/utils/localDate";
+import { selectMoneyBreakdown } from "@/features/ledger/selector";
 import { useAppSelector } from "@/hooks/useReduxHooks";
 import type { MovementDraft } from "@/features/ledger/domain/validation";
 import { showDialog } from "@/utils/dialogService";
@@ -30,9 +26,7 @@ import { EnvelopeTiles } from "./EnvelopeTiles";
 import { MoveMoneyDialog } from "./MoveMoneyDialog";
 import { handwriting } from "./fonts";
 import { OrganizerBackdrop } from "./OrganizerBackdrop";
-import { OrganizerNav } from "./OrganizerNav";
 import { useOrganizerController } from "./useOrganizerController";
-import { WelcomeDialog } from "./WelcomeDialog";
 
 const OrganizerCanvas = dynamic(() => import("./OrganizerCanvas"), {
   ssr: false,
@@ -64,40 +58,29 @@ function overlaps(outer: DOMRect, inner: DOMRect): boolean {
 }
 
 /**
- * Ahorroxa: organizador 3D (carpeta, cajonera o archivador) a pantalla completa con la interfaz de vidrio
- * encima (navegación, detalle del sobre, fila de sobres). Los saldos y
- * movimientos vienen del libro (`features/ledger`), guardado en el dispositivo.
+ * Sección "Sobres": organizador 3D (carpeta, cajonera o archivador) dentro del
+ * área de contenido de la ventana, con la interfaz de vidrio encima (detalle del
+ * sobre, fila de sobres, selector de estilo). Los saldos y movimientos vienen
+ * del libro compartido (`features/ledger`).
  */
 export function OrganizerExperience() {
-  const { view, selectedId, envelopes, budgets, activityFor, checkDraft, moveMoney, animateMovement, cancelMovement, settleBinder, previewStyle, commitStyle, createEnvelope, archiveEnvelope, documents, visibleDocuments, filter, setFilter, stepDocument, busy, unavailable, perform, selectEnvelope, openSelected, toggleBinder, step, back, setSafeArea, style, changeStyle, canvas } =
+  const { view, selectedId, envelopes, budgets, activityFor, checkDraft, moveMoney, animateMovement, cancelMovement, previewStyle, commitStyle, createEnvelope, archiveEnvelope, documents, visibleDocuments, filter, setFilter, stepDocument, busy, unavailable, perform, selectEnvelope, openSelected, toggleBinder, step, back, setSafeArea, style, changeStyle, canvas } =
     useOrganizerController();
   const reduceMotion = useReducedMotion();
   // Antes de leer la preferencia del navegador se muestra la carpeta (no se monta ninguna escena).
   const shownStyle: OrganizerStyleId = style ?? "binder";
   const PillIcon = STYLE_ICONS[shownStyle];
   const sceneRef = useRef<HTMLElement>(null);
-  const navRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
   const tilesRef = useRef<HTMLDivElement>(null);
   // `undefined` mientras el libro carga del dispositivo.
   const item: EnvelopeItem | undefined = envelopes.find((envelope) => envelope.id === selectedId) ?? envelopes[0];
-  const [dialog, setDialog] = useState<"move" | "edit" | "create" | "record" | "accounts" | null>(null);
+  const [dialog, setDialog] = useState<"move" | "edit" | "create" | "record" | null>(null);
   const [recordDefaults, setRecordDefaults] = useState<RecordDefaults>({});
   // Al cubrir un sobre sobregirado: origen, destino y monto propuestos.
   const [cover, setCover] = useState<{ from: string; to: string; amountMinor: number } | null>(null);
-  usePaymentReminders();
-  const [today] = useState(() => toLocalIsoDate(new Date()));
-  const health = useAppSelector((state) => selectLedgerHealth(state, today));
-  const cardSummaries = useAppSelector((state) => selectCardSummaries(state, today));
   const breakdown = useAppSelector(selectMoneyBreakdown);
-  const cardDue = cardSummaries.some((card) => paymentDueSoon(card.statement));
-  const installmentDue = cardSummaries.some((card) => card.plans.some((plan) => plan.nextDue));
-  // Un aviso por tema; si hay más de uno, se cuentan (el detalle está en Cuentas).
-  const alerts = [cardDue && "Pagar tarjeta", installmentDue && "Apartar mensualidad", health.unbackedDebt > 0 && "Deuda sin respaldo", health.overdrawn > 0 && "Sobregirado"].filter(
-    (text): text is string => Boolean(text),
-  );
-  const alert = alerts.length > 1 ? `${alerts.length} avisos` : (alerts[0] ?? null);
   const openRecord = (defaults: RecordDefaults) => {
     setRecordDefaults(defaults);
     setDialog("record");
@@ -156,7 +139,6 @@ export function OrganizerExperience() {
     if (!scene) return;
     const measure = () => {
       const s = scene.getBoundingClientRect();
-      const nav = navRef.current?.getBoundingClientRect();
       const card = cardRef.current?.getBoundingClientRect();
       const pill = pillRef.current?.getBoundingClientRect();
       const tiles = tilesRef.current?.getBoundingClientRect();
@@ -164,23 +146,23 @@ export function OrganizerExperience() {
       // Escritorio: la carpeta queda por encima de la fila de sobres. Móvil: por encima del botón.
       const bottomEdge = cardOver ? (tiles && overlaps(s, tiles) ? tiles.top : s.bottom - 16) : (pill?.top ?? s.bottom - 16);
       setSafeArea({
-        top: nav && overlaps(s, nav) ? nav.bottom - s.top + 8 : 8,
+        top: 56,
         right: card && cardOver ? s.right - card.left + 16 : 8,
         bottom: Math.max(16, s.bottom - bottomEdge + 12),
         left: 8,
       });
     };
     const observer = new ResizeObserver(measure);
-    [scene, navRef.current, cardRef.current, tilesRef.current].forEach((el) => el && observer.observe(el));
+    [scene, cardRef.current, tilesRef.current].forEach((el) => el && observer.observe(el));
     measure();
     return () => observer.disconnect();
   }, [setSafeArea]);
 
   return (
-    <main className={`${handwriting.variable} relative isolate min-h-dvh overflow-x-clip lg:h-dvh lg:min-h-[720px] lg:overflow-hidden`}>
+    <div className={`${handwriting.variable} relative isolate min-h-full overflow-x-clip lg:h-full lg:min-h-[640px] lg:overflow-hidden`}>
       <OrganizerBackdrop />
-      <div ref={navRef} className="relative z-20 lg:absolute lg:inset-x-[3%] lg:top-[2.4%]">
-        <OrganizerNav onAccounts={() => setDialog("accounts")} alert={alert} center={<OrganizerStyleSelector value={shownStyle} onChange={changeStyle} variant="inline" />} />
+      <div className="absolute top-3 left-4 z-20 hidden lg:block">
+        <OrganizerStyleSelector value={shownStyle} onChange={changeStyle} variant="inline" />
       </div>
 
       <section
@@ -238,7 +220,7 @@ export function OrganizerExperience() {
             onCreate={() => setDialog("create")}
           />
         </div>
-        <div ref={cardRef} className="lg:absolute lg:top-[13%] lg:right-[2%] lg:z-10 lg:w-[min(27.5%,540px)] lg:min-w-[380px]">
+        <div ref={cardRef} className="lg:absolute lg:top-[4%] lg:right-[2%] lg:z-10 lg:w-[min(27.5%,540px)] lg:min-w-[380px]">
           <AnimatePresence mode="wait" initial={false}>
             {!item ? (
               <motion.div key="loading" {...cardSwap(reduceMotion)} className={cn("rounded-[1.75rem] p-6 text-sm text-muted-foreground", glass)}>
@@ -309,16 +291,7 @@ export function OrganizerExperience() {
           onConfirm={(draft) => void onTransfer(draft)}
         />
       )}
-      <WelcomeDialog />
       <RecordMovementDialog open={dialog === "record"} onOpenChange={(open) => setDialog(open ? "record" : null)} defaults={recordDefaults} onRecorded={(movement) => void animateMovement(movement)} />
-      <AccountsSheet
-        open={dialog === "accounts"}
-        onOpenChange={(open) => setDialog(open ? "accounts" : null)}
-        onPayCard={(accountId) => openRecord({ kind: "cardPayment", toAccountId: accountId })}
-        onCover={openCover}
-        onCancelMovement={cancelMovement}
-        onBeforeReplace={settleBinder}
-      />
       <EditEnvelopeDialog
         open={dialog === "edit" || dialog === "create"}
         onOpenChange={(open) => setDialog(open ? dialog : null)}
@@ -331,6 +304,6 @@ export function OrganizerExperience() {
           else if (item) void commitStyle(item.id, style);
         }}
       />
-    </main>
+    </div>
   );
 }

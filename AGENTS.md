@@ -8,15 +8,19 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Ahorroxa — archivo de inicio
 
-Organizador de sobres de dinero (cash stuffing) en 3D. Lo que no se negocia es
-la arquitectura por capas y el sistema de diseño.
+Organizador de sobres de dinero (cash stuffing) personal y compartido: un libro
+en línea (MongoDB) para dos usuarios fijos, con organizador 3D, reportes, pagos
+programados e importación de estados de cuenta. Lo que no se negocia es la
+arquitectura por capas y el sistema de diseño.
 
 Stack: Next 16 (App Router) · React 19 · TypeScript estricto · Tailwind v4 +
-shadcn/ui (Radix) · Redux Toolkit · Zod · Jest · pnpm · Three.js + GSAP · Dexie.
+shadcn/ui (Radix) · Redux Toolkit · Zod · Jest · pnpm · Three.js + GSAP ·
+MongoDB (driver oficial) · Dexie (solo para leer el libro viejo del navegador).
 
 ```bash
 pnpm install
-cp .env.example .env.local   # ajusta los valores (validados en src/core/env/schema.ts)
+cp .env.example .env.local   # MONGODB_URI, AUTH_SECRET, AUTH_USERS (validados en src/core/env/schema.ts)
+pnpm users alejandro:Alejandro familia:Familia   # contraseñas nuevas → línea AUTH_USERS
 pnpm dev                     # http://localhost:3000
 pnpm verify                  # tipos + lint + tests. Antes de cada commit.
 pnpm build                   # además detecta lo que tsc no (p. ej. server-only en el cliente)
@@ -26,14 +30,21 @@ pnpm build                   # además detecta lo que tsc no (p. ej. server-only
 
 | Módulo | Para qué |
 |---|---|
-| **Organizador 3D** (`/`, `features/organizer-3d`) | Página de inicio: carpeta, cajonera o archivador con sobres que se abren con un toque, documentos en 3D y fichas de dinero (Three.js + GSAP) e interfaz de vidrio. `/organizer` redirige a `/`. Guía: su `README.md` |
-| **Libro** (`features/ledger`) | Cuentas, sobres, movimientos, tarjeta, presupuestos y respaldo. Todo en IndexedDB (Dexie); no hay servidor. Guía: su `README.md` |
-| **API propia** (`app/api/health`) | Solo el chequeo de salud, con `route()/ok()` de `core/http/server` |
+| **Espacio de trabajo** (`app/(app)/layout.tsx`, `features/workspace`) | La ventana: menú lateral por grupos, barra con ⌘K, avisos y usuario; sincroniza el libro cada 30 s; diálogos globales (registrar, mover, empezar) |
+| **Páginas** (`features/ledger/components/<página>`) | Resumen `/`, Movimientos (`/movimientos`, `/movimientos/importar`), Cuentas y tarjetas, Programados, Reportes, Ajustes |
+| **Organizador 3D** (`/sobres`, `features/organizer-3d`) | Carpeta, cajonera o archivador con sobres que se abren con un toque (Three.js + GSAP). `/organizer` redirige a `/sobres`. Guía: su `README.md` |
+| **Libro** (`features/ledger`) | Cuentas, sobres, movimientos, tarjetas, MSI, presupuestos, programados, reportes, importar/exportar y respaldo. Reglas en el servidor, datos en MongoDB. Guía: su `README.md` |
+| **Sesión** (`features/auth`, `core/auth`, `src/proxy.ts`) | Usuarios fijos en `AUTH_USERS` (sin registro), contraseñas scrypt, cookie firmada 60 días, freno de intentos. `proxy.ts` manda a `/login` sin sesión |
+| **API propia** (`app/api/**`) | `auth/*`, `ledger/*` (todas exigen sesión con `requireUser`) y `health` |
 | **Marca** | `src/app/icon.svg` (favicon e íconos de la app, de ahí salen los PNG y el `.ico` de `public/`), `AhorroxaMark` en la barra, `app/manifest.ts`, `NEXT_PUBLIC_APP_NAME` |
 
 Nombres internos que **no se renombran** aunque digan "aurora": la base
-`aurora-ledger`, el formato del respaldo y la clave `aurora.organizer-style`;
-cambiarlos dejaría atrás los datos y preferencias ya guardados.
+IndexedDB `aurora-ledger` (de ahí se sube el libro viejo), el formato del
+respaldo y la clave `aurora.organizer-style`.
+
+**Secretos:** `.env.local` nunca se sube (`.gitignore: .env*`). En el hosting se
+configuran las mismas variables. Si una contraseña de la base se filtra, cámbiala
+en Atlas y actualiza `MONGODB_URI`.
 
 **Agregar:**
 - Variables de entorno → `src/core/env/schema.ts` (públicas con `NEXT_PUBLIC_`, nunca secretos).
@@ -52,12 +63,13 @@ crear un módulo.
 src/app/          rutas delgadas · app/api/** = backend (Route Handlers)
 src/features/<x>/ un dominio: repositories → services → actions → slice/selector · domain · errors · components
 src/components/   UI sin dominio (ui/ = shadcn)
-src/core/         infraestructura: errors, logger, env, http (servidor), toast, alert
+src/core/         infraestructura: errors, logger, env, http (cliente y servidor), auth, db (Mongo), toast, alert
+src/components/shell/  la ventana sin dominio: AppShell, Sidebar, CommandPalette, Page/PageHeader, SegmentedControl, StatTile
 src/store/        Redux: loadingSlice, wrapper de thunks, middleware de errores
 ```
 
 ```
-componente → thunk → service → repository → IndexedDB (Dexie)   [o core/http → app/api/** si algún día hay servidor]
+componente → thunk → service → repository → core/http → app/api/** → service (reglas) → repository (Mongo)
 ```
 
 Lo esencial (ESLint hace cumplir lo marcado con *):
@@ -90,11 +102,15 @@ Especificación: **`.ia/context/sistema-diseno.md`**. En corto:
 |---|---|---|
 | Errores tipados y mensaje seguro | `core/errors` | — |
 | Reportar errores | `core/logger` (`reportError`, `registerErrorSink`) | — |
-| Responder desde `app/api` | `core/http/server` (`route`, `ok`, `parseJson`) | `app/api/health` |
-| Variables de entorno | `core/env` (`publicEnv`; `serverEnv` en `core/env/server`) | `.env.example` |
+| Responder desde `app/api` | `core/http/server` (`route`, `ok`, `parseJson`) | `app/api/ledger/_lib/handler.ts` |
+| Llamar a la API propia | `core/http/client` (`http.get/post/put`) — solo desde `repositories/` | `features/ledger/repositories/ledger.api.ts` |
+| Sesión en un Route Handler | `core/auth/server` (`requireUser`) | `app/api/auth/*` |
+| MongoDB | `core/db/mongo` (`mongoDb`, `inTransaction`) | `features/ledger/repositories/ledger.mongo.ts` |
+| Pantalla nueva | `components/shell` (`Page`, `PageHeader`, `SegmentedControl`, `StatTile`, `OverflowMenu`) + `ui/card` | `features/ledger/components/overview` |
+| Variables de entorno | `core/env` (`publicEnv`; `serverEnv()` en `core/env/server`, se valida al primer uso) | `.env.example` |
 | Toasts y alertas notch | `core/toast`, `core/alert` | `core/toast/README.md` |
 | Thunks y estado de carga | `store/utils`, `store/loadingSelectors` | `features/ledger` |
-| Guardar en el dispositivo | Dexie (`features/ledger/repositories`) | `features/ledger/README.md` |
+| Registrar/mover desde cualquier pantalla | `useLedgerActions()` de `features/ledger/components/shared/ledgerActions` | `features/ledger/README.md` |
 
 ## 5. Convenciones
 

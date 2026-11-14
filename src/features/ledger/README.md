@@ -1,9 +1,34 @@
-# ledger — libro de movimientos (en el dispositivo)
+# ledger — libro de movimientos (compartido, en línea)
 
 Cuentas (dónde está el dinero), sobres (para qué está apartado) y movimientos
 inmutables. Los saldos **nunca se guardan**: se calculan con `computeBalances`.
-Todo vive en IndexedDB (Dexie, base `aurora-ledger`: nombre interno que no se
-renombra para no perder datos); no hay servidor. Los sobres no se borran: se archivan.
+El libro es **uno solo, compartido** por los usuarios de `AUTH_USERS` y vive en
+MongoDB (base `MONGODB_DB`, por defecto `ahorroxa`). Cada movimiento nuevo lleva
+`createdBy` (quién lo registró). Los sobres no se borran: se archivan.
+
+## Dónde corre cada cosa
+
+```
+componente → thunk → ledgerRemoteService → ledger.api (HTTP) → app/api/ledger/** → createLedgerService (reglas) → ledger.mongo → MongoDB
+```
+
+- Las **reglas** (`services/ledger.service.ts`) corren en el **servidor**: valida
+  contra lo guardado, no contra lo que cree la pantalla. Se arma por petición con
+  el usuario de la sesión (`services/ledger.server.ts`); las escrituras van en fila
+  (`serialized`) para que dos usuarios a la vez no validen contra datos viejos.
+- El cliente (`services/ledgerRemote.service.ts`) solo orquesta.
+- El mismo `createLedgerService` se prueba con el repositorio de IndexedDB
+  (`ledger.repository.ts`, `fake-indexeddb`): la interfaz `LedgerRepository` es una.
+- **Sincronización:** el espacio de trabajo vuelve a leer el libro cada 30 s, al
+  volver a la app y al recuperar red (`refreshLedger`, silencioso). Una recarga que
+  empezó antes de una escritura no la pisa (`writes`/`refreshBase` en el slice).
+- **Versión sin servidor:** si en el navegador quedó un libro en IndexedDB
+  (`aurora-ledger`), el diálogo de inicio ofrece subirlo (`uploadLocalLedger`).
+
+| Colección (Mongo) | Contenido |
+|---|---|
+| `accounts`, `envelopes`, `movements` | Un documento por registro; `_id` = `id` del dominio |
+| `meta` | `{ _id: "settings", value }` y `{ _id: "startedAt", value }` |
 
 ## Modelo de dinero
 
@@ -48,6 +73,24 @@ todavía no toca apartar no cuenta como deuda sin respaldo. Avisos: `reminders`
 (pagos y mensualidades) → `core/notify` (notificación al abrir la app o mientras
 está abierta; para avisar con la app cerrada haría falta Web Push con servidor).
 
+**Pagos programados** (`schedules`, en `settings.scheduled`): renta, servicios y
+suscripciones con frecuencia (semanal… anual), sobre, cuenta, próxima fecha y días
+de aviso. **No se registran solos:** al llegar la fecha aparecen "por confirmar";
+`confirmSchedule` registra el gasto (con el monto real si es variable) y avanza la
+fecha; `skipSchedule` solo la avanza. Un sobre o cuenta que usa un pago programado
+no se archiva. `subscriptions.detectRecurring` propone programar gastos que se
+repiten a intervalos regulares.
+
+**Reportes** (`reports`): ingresos/gastos por mes, gasto por sobre y contra el mes
+anterior, por día (calendario), gastos hormiga (≤ $150) y por quien registró. Una
+compra a meses cuenta completa el día de la compra.
+
+**Importar estado de cuenta** (`statementImport`): lee el CSV del banco en el
+dispositivo (separador, encabezado, fechas y montos de varios formatos), marca los
+duplicados (mismo monto y cuenta a ±3 días) y propone el sobre por el concepto.
+Al servidor solo llegan los renglones elegidos (`recordMany`: todos o ninguno, en
+orden de fecha). En una tarjeta solo se importan compras. **Exportar:** `exportCsv`.
+
 **Presupuesto** (`budget`): un sobre puede tener un monto por semana o por mes
 (`envelope.budget`, opcional). `budgetStatus` suma los gastos del sobre en el
 periodo actual (la semana empieza según `weekStartsOn`; con tarjeta también
@@ -55,23 +98,26 @@ cuentan, sin cancelados). Falta apartar = presupuesto − gastado − saldo: el 
 que sobró de periodos anteriores cuenta. Es solo un plan: no bloquea gastos.
 
 ```
-domain/        types · balances (saldos, deuda sin respaldo) · validation (reglas) ·
+domain/        schemas (Zod de API y respaldo) · schedules · subscriptions · reports · statementImport · exportCsv · alerts ·
+               types · balances (saldos, deuda sin respaldo) · validation (reglas) ·
                envelopes (crear/editar/archivar) · budget (presupuesto por periodo) · statement (cortes) · seed (datos de ejemplo) ·
                cards (resumen por tarjeta, ajustes, ingresos del día) · money (montos ↔ texto) ·
                accounts (crear/editar/archivar cuentas) · installments (meses sin intereses) ·
                details (de dónde salió y a dónde fue) · reminders (avisos de pago) ·
                movementForm (formulario de registro → movimiento) · backup (respaldo JSON validado)
 errors/        LedgerRuleError (ValidationError con code y campo)
-repositories/  ledgerDatabase (Dexie, versionada) · ledger.repository (privado)
-services/      ledger.service: open (detecta la 1.ª vez), start (de cero o con ejemplo), load,
+repositories/  ledger.repository (interfaz + IndexedDB) · ledger.mongo (servidor) · ledger.api (HTTP) · ledgerDatabase (Dexie)
+services/      ledger.server (servicio por usuario, en fila) · ledgerRemote.service (cliente) ·
+               ledger.service (reglas): open (detecta la 1.ª vez), start (de cero o con ejemplo), load,
                record, recordSplit, cancel (un pago dividido completo), saveEnvelope, archiveEnvelope,
-               saveSettings, saveAccount, archiveAccount,
+               saveSettings, saveAccount, archiveAccount, recordMany, confirmSchedule, skipSchedule,
                exportBackup, importBackup
 actions/       thunks "ledger/…" (privados; se importan desde ledgerSlice)
 ledgerSlice.ts · selector.ts   estado y saldos memorizados (selectLedgerHealth, selectCardSummaries, selectBudgets)
 components/    RecordMovementDialog (gasto —dividido o a meses—, ingreso, pago de tarjeta, depósito/retiro) ·
-               AccountsSettings (cuentas y tarjetas) · PaymentReminders (avisos) ·
-               AccountsSheet (cuentas, deuda, presupuestos, sobregirados, movimientos con "cancelar", ajustes y respaldo)
+               AccountsSettings · PaymentReminders (avisos de tarjeta, MSI y programados) ·
+               shared/ (ledgerActions: registrar/mover desde cualquier pantalla · StartDialog · MovementRow) ·
+               overview/ · movements/ (lista e importar) · accounts/ · schedules/ · reports/ · settings/ — una carpeta por página
 ```
 
 ## Reglas que conviene recordar
@@ -85,14 +131,17 @@ components/    RecordMovementDialog (gasto —dividido o a meses—, ingreso, pa
 - `Disponible` y la reserva de una tarjeta no se archivan; solo se archivan sobres vacíos.
 - Importar un respaldo reemplaza todo, y solo si el archivo completo es válido: cada
   movimiento se vuelve a aplicar en orden con `checkMovement`. Nunca se importa a medias.
-- La primera vez se elige entre comenzar de cero o explorar el ejemplo. De cero se
+- La primera vez (libro compartido vacío) se elige entre comenzar de cero, explorar el ejemplo, subir lo de este navegador o cargar un respaldo. De cero se
   guardan solo los destinos internos `Disponible` y `Tarjeta`, sin movimientos,
   presupuestos ni ingresos recurrentes. El organizador muestra `Disponible` y la
   tarjeta (en la carpeta, en su tarjetero); se pueden crear sobres propios.
-- Cuentas → Ajustes permite reiniciar el libro de cero o volver al ejemplo. Ambas
-  opciones reemplazan el libro completo de este dispositivo.
+- Ajustes → Respaldo permite reiniciar el libro de cero o volver al ejemplo. Ambas
+  opciones reemplazan el libro compartido **para todos**.
+- Sin libro empezado no se guardan ajustes ni se confirman pagos (`NOT_STARTED`).
 
 ## Cambiar el esquema
 
-Agrega un `this.version(n + 1)` en `ledgerDatabase.ts` (con `upgrade` si hay que
-migrar datos). Nunca edites una versión ya publicada: los datos del usuario viven ahí.
+En Mongo no hay migraciones automáticas: un campo nuevo es opcional al leer
+(`normalizeSettings` completa los ajustes viejos) o se migra con un script.
+La base IndexedDB (`ledgerDatabase.ts`) ya solo se lee; si hiciera falta tocarla,
+agrega un `this.version(n + 1)` y nunca edites una versión publicada.

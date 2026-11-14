@@ -1,15 +1,14 @@
 # organizer-3d — Ahorroxa
 
-Al abrir la app por primera vez, `WelcomeDialog` pide elegir entre empezar de
-cero, datos de ejemplo o importar un respaldo. Al empezar de cero se muestran
-`Disponible` y la tarjeta (en el tarjetero de la carpeta).
-
-Página de inicio (`/`; `/organizer` redirige ahí): un organizador 3D con sobres
-extraíbles (sin límite) y una interfaz de vidrio encima. Tres estilos, con los mismos
+Sección **Sobres** (`/sobres`; `/organizer` redirige ahí), dentro de la ventana
+de la app (`features/workspace`): un organizador 3D con sobres extraíbles (sin
+límite) y una interfaz de vidrio encima. Ocupa toda el área de contenido; el
+selector de estilo va arriba a la izquierda. La bienvenida (`StartDialog`), los
+avisos y la carga del libro son del espacio de trabajo, no de aquí. Tres estilos, con los mismos
 sobres y datos: **carpeta** de cuero con sobres plásticos, **cajonera** de cajones
 translúcidos y **archivador** de acrílico con carpetas verticales.
 Los saldos, movimientos y sobres vienen del **libro de movimientos**
-(`features/ledger`), guardado en el dispositivo. El organizador solo los muestra y
+(`features/ledger`), compartido en línea. El organizador solo los muestra y
 anima; las acciones ("Mover dinero", crear/editar/archivar sobres) pasan por los
 thunks del libro, que validan y guardan.
 
@@ -26,14 +25,13 @@ domain/gestures.ts             Gestos: toque vs. deslizamiento y qué hace cada 
 domain/organizerStyle.ts       Estilos (carpeta, cajonera, archivador): nombres, textos del botón, preferencia guardada
 errors/organizer-errors.ts     WebGLUnavailableError (caso esperado: se reporta como aviso)
 components/
-  OrganizerExperience.tsx      Composición a pantalla completa y medición de la "zona libre"
+  OrganizerExperience.tsx      Composición en el área de contenido y medición de la "zona libre"
   useOrganizerController.ts    Una acción a la vez; intro (abre sola); teclado (flechas, Escape)
-  OrganizerNav.tsx             Barra de vidrio: marca, secciones, tema claro/oscuro, perfil demo
   EnvelopeDetailCard.tsx       Tarjeta del sobre seleccionado (monto, movimientos, acciones)
   EnvelopeTiles.tsx            Fila de seis sobres: alternativa HTML completa al lienzo
   DocumentsPanel.tsx           Sobre abierto: frase en caligrafía, filtros, lista y documento fuera
   HandwrittenText.tsx · fonts.ts  Caligrafía Caveat (next/font) que "se escribe" letra por letra
-  MoveMoneyDialog.tsx          "Mover dinero" (Credenza + react-hook-form + Zod)
+  MoveMoneyDialog.tsx          "Mover dinero" (Credenza + react-hook-form + Zod); también lo usa el espacio de trabajo
   EditEnvelopeDialog.tsx       Crear o editar un sobre (al editar, vista previa en vivo en la carpeta)
   useLedgerData.ts             El libro visto por el organizador (selectores y thunks de `ledger`)
   OrganizerBackdrop.tsx/.css   Fondo de habitación desenfocada (CSS; foto opcional)

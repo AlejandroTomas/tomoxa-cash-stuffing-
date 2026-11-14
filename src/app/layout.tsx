@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     default: publicEnv.NEXT_PUBLIC_APP_NAME,
     template: `%s · ${publicEnv.NEXT_PUBLIC_APP_NAME}`,
   },
-  description: "Tus sobres de dinero en un organizador 3D: carpeta, cajonera o archivador.",
+  description: "Tus sobres de dinero, compartidos entre tus dispositivos: presupuesto, tarjetas, pagos programados y reportes.",
 };
 
 export default function RootLayout({

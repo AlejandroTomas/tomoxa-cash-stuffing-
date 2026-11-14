@@ -9,6 +9,7 @@ import { reducers } from "./reducers";
 const MODULE_TITLES: Record<string, string> = {
   // orders: "Pedidos",
   ledger: "Sobres",
+  auth: "Sesión",
 };
 
 const notifyOnRejected = createNotifyOnRejected({

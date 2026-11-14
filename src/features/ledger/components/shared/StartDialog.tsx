@@ -1,25 +1,34 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { Sparkles, Upload, Wallet } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CloudUpload, Sparkles, Upload, Wallet } from "lucide-react";
+import { AhorroxaMark } from "@/components/brand/AhorroxaMark";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/core/toast";
-import { importLedger, startLedger } from "@/features/ledger/ledgerSlice";
-import { selectLedgerNeedsStart } from "@/features/ledger/selector";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { cn } from "@/lib/utils";
-import { AhorroxaMark } from "./AhorroxaMark";
+import { findLocalLedger, importLedger, startLedger, uploadLocalLedger } from "../../ledgerSlice";
+import { selectLedgerNeedsStart } from "../../selector";
 
 /**
- * Primera vez en este dispositivo: ¿empezar de cero, explorar con el ejemplo o
- * cargar un respaldo? No se cierra sin elegir (no hay libro todavía). Después se
- * puede cambiar en Cuentas → Ajustes.
+ * El libro compartido todavía no existe: ¿empezar de cero, explorar con el
+ * ejemplo, subir lo que quedó en este navegador (versión sin servidor) o cargar
+ * un respaldo? No se cierra sin elegir. Después se cambia en Ajustes.
  */
-export function WelcomeDialog() {
+export function StartDialog() {
   const dispatch = useAppDispatch();
   const open = useAppSelector(selectLedgerNeedsStart);
   const [busy, setBusy] = useState(false);
+  const [local, setLocal] = useState<{ movements: number; envelopes: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    void dispatch(findLocalLedger())
+      .unwrap()
+      .then(setLocal)
+      .catch(() => setLocal(null));
+  }, [open, dispatch]);
 
   const run = async (task: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -45,27 +54,37 @@ export function WelcomeDialog() {
         showCloseButton={false}
         onEscapeKeyDown={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
-        className="gap-5 rounded-[1.75rem] p-6 sm:max-w-md"
+        className="gap-5 rounded-2xl p-6 shadow-float sm:max-w-md"
       >
         <DialogHeader className="items-center text-center sm:text-center">
-          <AhorroxaMark className="mb-1 size-16" />
-          <DialogTitle className="text-2xl tracking-tight">Bienvenido a Ahorroxa</DialogTitle>
-          <DialogDescription>Reparte tu dinero en sobres y mira a dónde va cada peso. ¿Cómo quieres empezar?</DialogDescription>
+          <AhorroxaMark className="mb-1 size-14" />
+          <DialogTitle className="text-xl tracking-tight">Empecemos tu libro</DialogTitle>
+          <DialogDescription>Es el mismo para todos tus dispositivos y para quien lo comparte contigo. ¿Cómo quieres empezar?</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3">
+        <div className="grid gap-2.5">
+          {local && (
+            <Choice
+              icon={<CloudUpload />}
+              title="Subir lo de este navegador"
+              text={`Encontramos ${local.envelopes} sobres y ${local.movements} movimientos guardados aquí. Súbelos para verlos en todos lados.`}
+              disabled={busy}
+              primary
+              onClick={() => void run(() => dispatch(uploadLocalLedger(new Date().toISOString())).unwrap(), "Listo: tu libro ya está en línea.")}
+            />
+          )}
           <Choice
             icon={<Wallet />}
             title="Empezar de cero"
-            text="Solo Disponible en $0 para registrar tu primer ingreso. Después creas tus propios sobres."
+            text="Solo Disponible en $0 para registrar tu primer ingreso. Después creas tus sobres."
             disabled={busy}
-            primary
+            primary={!local}
             onClick={() => void run(() => dispatch(startLedger("empty")).unwrap(), "Listo. Registra tu primer ingreso en Disponible.")}
           />
           <Choice
             icon={<Sparkles />}
             title="Explorar con un ejemplo"
-            text="Unos meses de movimientos inventados para ver cómo funciona. Puedes empezar de cero después en Cuentas → Ajustes."
+            text="Unos meses de movimientos inventados. Puedes empezar de cero después en Ajustes."
             disabled={busy}
             onClick={() => void run(() => dispatch(startLedger("sample")).unwrap(), "Estos son datos de ejemplo. Juega con ellos sin miedo.")}
           />
@@ -92,11 +111,11 @@ function Choice({ icon, title, text, primary, disabled, onClick }: { icon: React
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex items-start gap-4 rounded-2xl border p-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-wait disabled:opacity-60 [&_svg]:size-5",
-        primary ? "border-primary/40 bg-primary/10 hover:bg-primary/15" : "border-border bg-card hover:bg-muted",
+        "flex items-start gap-4 rounded-xl p-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-wait disabled:opacity-60 [&_svg]:size-5",
+        primary ? "bg-primary/10 hover:bg-primary/15" : "bg-fill hover:bg-fill-strong",
       )}
     >
-      <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", primary ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} aria-hidden="true">
+      <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", primary ? "bg-primary text-primary-foreground" : "bg-card text-foreground")} aria-hidden="true">
         {icon}
       </span>
       <span className="min-w-0">

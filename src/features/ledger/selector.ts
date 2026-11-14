@@ -6,6 +6,9 @@ import { UNASSIGNED_ENVELOPE_ID } from "./domain/envelopes";
 import { budgetStatus, type BudgetStatus } from "./domain/budget";
 import { cardSummaries } from "./domain/cards";
 import { deferredByCard, installmentPlans } from "./domain/installments";
+import { scheduleStatuses } from "./domain/schedules";
+import { ledgerAlerts } from "./domain/alerts";
+import { detectRecurring } from "./domain/subscriptions";
 
 /** Lectores del libro. Todo lo derivado (saldos) se calcula en `domain/`, memorizado. */
 export const selectLedgerLoaded = (state: RootState) => state.ledger.loaded;
@@ -58,4 +61,24 @@ export const selectBudgets = createSelector(
     }
     return budgets;
   },
+);
+
+/** Pagos programados con su estado (por confirmar, pronto, después), del más próximo al más lejano. `today` = "YYYY-MM-DD". */
+export const selectScheduleStatuses = createSelector([selectLedgerSettings, (_state: RootState, today: string) => today], (settings, today) => scheduleStatuses(settings.scheduled, today));
+
+/** Gastos que se repiten en el historial y aún no son pagos programados. `today` = "YYYY-MM-DD". */
+export const selectRecurringSuggestions = createSelector(
+  [selectMovements, selectBalances, selectLedgerSettings, (_state: RootState, today: string) => today],
+  (movements, balances, settings, today) => detectRecurring(movements, balances.reversed, settings.scheduled, today),
+);
+
+/** Sobres activos sobregirados con su saldo. */
+export const selectOverdrawnEnvelopes = createSelector([selectActiveEnvelopes, selectBalances], (envelopes, balances) =>
+  envelopes.filter((envelope) => (balances.envelopes[envelope.id] ?? 0) < 0).map((envelope) => ({ envelope, balance: balances.envelopes[envelope.id] ?? 0 })),
+);
+
+/** Todo lo pendiente (pagos, sobregiros, mensualidades, programados). `today` = "YYYY-MM-DD". */
+export const selectLedgerAlerts = createSelector(
+  [(state: RootState, today: string) => selectCardSummaries(state, today), (state: RootState, today: string) => selectLedgerHealth(state, today), selectOverdrawnEnvelopes, (state: RootState, today: string) => selectScheduleStatuses(state, today)],
+  (cards, health, overdrawnList, schedules) => ledgerAlerts({ cards, unbackedDebt: health.unbackedDebt, overdrawn: overdrawnList, schedules }),
 );

@@ -4,7 +4,8 @@ import { isInstallmentPurchase, overdrawn, type Balances } from "./balances";
 import { billedThrough, deferredByCard, installmentPlans, type InstallmentPlan } from "./installments";
 import { CONCEPT_MAX, type MovementDraft } from "./validation";
 import { lastCutoffOnOrBefore, statementPeriodFor } from "./statement";
-import type { Account, CardSettings, LedgerSettings, Movement, RecurringIncome } from "./types";
+import { checkSchedule } from "./schedules";
+import type { Account, CardSettings, Envelope, LedgerSettings, Movement, RecurringIncome } from "./types";
 
 /** Situación de una tarjeta para mostrar y para proponer el pago. */
 export interface CardSummary {
@@ -99,12 +100,20 @@ export function checkCardSettings(card: Pick<CardSettings, "cutoffDay" | "paymen
   return null;
 }
 
-export function checkSettings(settings: LedgerSettings, accounts: readonly Account[]): SettingsIssue | null {
+/** Ingresos recurrentes y pagos programados. Sin `envelopes` (respaldos viejos) no se revisan los sobres de los pagos. */
+export function checkSettings(settings: LedgerSettings, accounts: readonly Account[], envelopes?: readonly Envelope[]): SettingsIssue | null {
   for (const [index, income] of settings.recurringIncome.entries()) {
     if (!income.label.trim() || income.label.trim().length > 40) return { field: `recurringIncome.${index}.label`, message: "Ponle un nombre al ingreso (máximo 40 caracteres)." };
     if (!Number.isInteger(income.weekday) || income.weekday < 0 || income.weekday > 6) return { field: `recurringIncome.${index}.weekday`, message: "Elige un día de la semana." };
     const account = accounts.find((candidate) => candidate.id === income.accountId);
     if (!account || account.archived || account.kind === "credit") return { field: `recurringIncome.${index}.accountId`, message: "Elige débito o efectivo." };
+  }
+  if (new Set(settings.scheduled.map((schedule) => schedule.id)).size !== settings.scheduled.length) return { field: "scheduled", message: "Hay pagos programados repetidos." };
+  if (envelopes) {
+    for (const [index, schedule] of settings.scheduled.entries()) {
+      const issue = checkSchedule(schedule, accounts, envelopes);
+      if (issue) return { field: `scheduled.${index}.${issue.field}`, message: `${schedule.label.trim() || "Pago programado"}: ${issue.message}` };
+    }
   }
   return null;
 }

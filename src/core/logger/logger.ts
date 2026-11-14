@@ -59,6 +59,9 @@ export function reportError(
     // es un bug: error, que además lo resalta el overlay de desarrollo de Next.
     const log = isAppError(error) ? console.warn : console.error;
     log(`[${context}]`, error, details ?? "");
+  } else if (typeof window === "undefined" && !isAppError(error)) {
+    // En el servidor de producción un error inesperado va al log del hosting (nunca al usuario).
+    console.error(`[${context}]`, error);
   }
 
   const report: ErrorReport = {

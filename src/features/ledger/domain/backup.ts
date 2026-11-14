@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkSettings } from "./cards";
+import { accountSchema, envelopeSchema, movementSchema, settingsSchema } from "./schemas";
 import type { Account, Envelope, LedgerSettings, Movement } from "./types";
 import { checkMovement } from "./validation";
 
@@ -24,53 +25,6 @@ export interface BackupContents {
   movements: Movement[];
   settings: LedgerSettings;
 }
-
-const id = z.string().min(1).max(100);
-const optionalId = id.optional();
-
-const accountSchema = z.object({
-  id,
-  name: z.string().min(1).max(60),
-  kind: z.enum(["debit", "cash", "credit"]),
-  archived: z.boolean(),
-  card: z.object({ cutoffDay: z.number().int(), paymentDays: z.number().int(), reserveEnvelopeId: id }).optional(),
-});
-
-const envelopeSchema = z.object({
-  id,
-  name: z.string().min(1).max(60),
-  description: z.string().max(200),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  icon: z.enum(["wallet", "card", "piggy", "banknote", "calendar", "chart"]),
-  order: z.number().int(),
-  archived: z.boolean(),
-  budget: z.object({ amountMinor: z.number().int().positive(), period: z.enum(["week", "month"]) }).optional(),
-});
-
-const movementSchema = z.object({
-  id,
-  kind: z.enum(["income", "expense", "assignment", "accountTransfer", "cardPayment", "reversal"]),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  createdAt: z.string().min(1),
-  amountMinor: z.number().int(),
-  concept: z.string().max(120),
-  accountId: optionalId,
-  toAccountId: optionalId,
-  envelopeId: optionalId,
-  toEnvelopeId: optionalId,
-  reserveEnvelopeId: optionalId,
-  reversalOf: optionalId,
-  splitId: optionalId,
-  installments: z.number().int().optional(),
-  installmentOf: optionalId,
-  installmentNumber: z.number().int().optional(),
-});
-
-const settingsSchema = z.object({
-  recurringIncome: z.array(z.object({ id, label: z.string(), weekday: z.number().int(), accountId: id })),
-  weekStartsOn: z.union([z.literal(0), z.literal(1)]),
-  currency: z.literal("MXN"),
-});
 
 const backupSchema = z.object({
   app: z.literal(BACKUP_APP),
@@ -115,7 +69,7 @@ export function parseBackup(text: string): { contents: BackupContents } | { mess
       return { message: `La tarjeta ${account.name} no tiene su sobre de reserva.` };
     }
   }
-  if (checkSettings(settings, accounts)) return { message: "Los ajustes del respaldo no son válidos." };
+  if (checkSettings(settings, accounts, envelopes)) return { message: "Los ajustes del respaldo no son válidos." };
 
   // Las reglas se aplican con los sobres y cuentas activos (como cuando se registró), en orden de registro.
   const ordered = [...movements].sort((a, b) => a.createdAt.localeCompare(b.createdAt));

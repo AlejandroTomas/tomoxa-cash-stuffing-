@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { archiveEnvelope, cancelMovement, loadLedger, recordMovement, saveEnvelope } from "@/features/ledger/ledgerSlice";
+import { useCallback, useMemo, useState } from "react";
+import { archiveEnvelope, cancelMovement, recordMovement, saveEnvelope } from "@/features/ledger/ledgerSlice";
 import { selectAccounts, selectActiveEnvelopes, selectBalances, selectBudgets, selectEnvelopes, selectLedgerLoaded, selectMovements } from "@/features/ledger/selector";
 import { checkMovement, type MovementDraft } from "@/features/ledger/domain/validation";
 import type { Envelope, Movement } from "@/features/ledger/domain/types";
@@ -13,8 +13,8 @@ import { cardFaces, toEnvelopeItem, visibleEnvelopes, type EnvelopeId, type Enve
 
 /**
  * El libro (feature `ledger`) visto por el organizador: sobres activos con su
- * saldo, documentos de cada sobre y las acciones que se guardan en el
- * dispositivo. La escena 3D nunca escribe aquí: solo recibe estos datos.
+ * saldo, documentos de cada sobre y las acciones que se guardan en el libro
+ * compartido (lo carga el espacio de trabajo). La escena 3D nunca escribe aquí: solo recibe estos datos.
  */
 export function useLedgerData() {
   const dispatch = useAppDispatch();
@@ -27,10 +27,6 @@ export function useLedgerData() {
   const [today] = useState(() => toLocalIsoDate(new Date()));
   /** Presupuesto de cada sobre que lo tiene, en el periodo de hoy. */
   const budgets = useAppSelector((state) => selectBudgets(state, today));
-
-  useEffect(() => {
-    if (!loaded) void dispatch(loadLedger());
-  }, [dispatch, loaded]);
 
   const envelopes: EnvelopeItem[] = useMemo(() => {
     const cards = cardFaces(accounts, balances.debt);

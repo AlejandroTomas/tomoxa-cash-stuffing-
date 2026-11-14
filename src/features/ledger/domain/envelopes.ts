@@ -42,3 +42,13 @@ export function checkArchive(envelope: Envelope, balances: Balances, accounts: r
   if (balance !== 0) return { code: "NOT_EMPTY", field: "form", message: "Primero mueve su dinero a otro sobre: solo se archivan sobres vacíos." };
   return null;
 }
+
+/**
+ * De dónde mover `amountMinor` hacia `to`: desde Disponible si alcanza (al
+ * apartar un presupuesto), si no desde el sobre con más dinero.
+ */
+export function proposeCoverSource(envelopes: readonly Envelope[], balances: Readonly<Record<string, number>>, to: string, amountMinor: number, preferAvailable = false): string | undefined {
+  const others = envelopes.filter((envelope) => envelope.id !== to && !envelope.archived);
+  if (preferAvailable && others.some((envelope) => envelope.id === UNASSIGNED_ENVELOPE_ID) && (balances[UNASSIGNED_ENVELOPE_ID] ?? 0) >= amountMinor) return UNASSIGNED_ENVELOPE_ID;
+  return [...others].sort((a, b) => (balances[b.id] ?? 0) - (balances[a.id] ?? 0))[0]?.id;
+}

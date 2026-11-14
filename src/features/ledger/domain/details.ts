@@ -3,7 +3,17 @@ import { ACCOUNT_KIND_LABELS } from "./accounts";
 import { isInstallmentPurchase } from "./balances";
 import { installmentAmount, installmentCutoffs } from "./installments";
 import { formatMinor } from "./money";
-import type { Account, Envelope, Movement } from "./types";
+import type { Account, Envelope, Movement, MovementKind } from "./types";
+
+/** Nombre de cada tipo de movimiento. */
+export const MOVEMENT_KIND_LABELS: Record<MovementKind, string> = {
+  income: "Ingreso",
+  expense: "Gasto",
+  assignment: "Mover",
+  accountTransfer: "Depósito/Retiro",
+  cardPayment: "Pago de tarjeta",
+  reversal: "Cancelación",
+};
 
 /** Un renglón del detalle de un movimiento ("Pagado con" → "Nu · tarjeta de crédito"). */
 export interface MovementDetail {

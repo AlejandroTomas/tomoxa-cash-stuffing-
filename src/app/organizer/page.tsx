@@ -1,6 +1,6 @@
 import { permanentRedirect } from "next/navigation";
 
-/** El organizador vive en la página de inicio. */
+/** El organizador ahora es la sección Sobres. */
 export default function OrganizerPage() {
-  permanentRedirect("/");
+  permanentRedirect("/sobres");
 }

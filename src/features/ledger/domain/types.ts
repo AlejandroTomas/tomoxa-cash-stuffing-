@@ -85,6 +85,10 @@ export interface Movement {
   installments?: number;
   installmentOf?: string;
   installmentNumber?: number;
+  /** Usuario que lo registró (libro compartido). Los movimientos viejos no lo tienen. */
+  createdBy?: string;
+  /** Pago programado del que salió (al confirmarlo). */
+  scheduleId?: string;
 }
 
 /** Datos del libro que hacen falta para calcular saldos y validar. */
@@ -103,8 +107,36 @@ export interface RecurringIncome {
   accountId: string;
 }
 
+/** Cada cuánto se repite un pago programado. */
+export type ScheduleFrequency = "weekly" | "biweekly" | "monthly" | "bimonthly" | "quarterly" | "semiannual" | "yearly";
+
+/**
+ * Gasto que se repite (renta, luz, suscripciones). No se registra solo: cuando
+ * llega su fecha aparece en "Por confirmar" y el usuario lo registra (con el
+ * monto real si varía) u omite esa vez. Al confirmar u omitir, `nextDate` avanza.
+ */
+export interface ScheduledPayment {
+  id: string;
+  label: string;
+  /** Monto esperado (centavos). Si `variable`, se confirma con el real. */
+  amountMinor: number;
+  variable: boolean;
+  /** Sobre del que sale y cuenta con la que se paga (puede ser tarjeta). */
+  envelopeId: string;
+  accountId: string;
+  frequency: ScheduleFrequency;
+  /** Próxima fecha de cobro ("YYYY-MM-DD"). */
+  nextDate: string;
+  /** Es una suscripción (streaming, gimnasio…): se agrupa aparte y se avisa antes. */
+  subscription: boolean;
+  /** Días antes de `nextDate` en que se avisa. */
+  remindDaysBefore: number;
+}
+
 export interface LedgerSettings {
   recurringIncome: RecurringIncome[];
+  /** Pagos programados (recurrentes y suscripciones). */
+  scheduled: ScheduledPayment[];
   weekStartsOn: 0 | 1;
   currency: "MXN";
 }

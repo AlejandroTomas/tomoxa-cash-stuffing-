@@ -43,6 +43,26 @@ bien en claro y se rompe en oscuro. Excepciones válidas, y solo éstas:
 Para revisar: `grep -rnE "(bg|text|border|ring|from|to|via)-(white|black|gray|slate|neutral|red|green|blue|orange|indigo|purple|pink)" src --include="*.tsx"`
 (fuera de `ui/`) solo debe dar velos y `NetworkBanner`.
 
+## Estructura de la ventana (tomada de la app de 209, con colores de Ahorroxa)
+
+- **Capas:** fondo cálido (`background`) → menú lateral tintado (`sidebar`, con blur)
+  → tarjetas blancas sin borde (`bg-card shadow-card`) → flotantes (`shadow-float`).
+- **Rellenos, no bordes:** buscador, campos de filtro, chips y riel segmentado usan
+  `bg-fill` (hover `bg-fill-strong`, seleccionado `bg-fill-selected`). Divisores con
+  `divide-divider` / `border-divider`. El único control con borde es el secundario (`outline`).
+- **Menú lateral:** grupos en mayúsculas (`text-[0.6875rem] tracking-[0.04em]`); la
+  entrada activa lleva relleno y un indicador de 2 px en `primary`, siempre.
+- **Barra superior** de 52 px: buscador "Buscar o ejecutar… ⌘K" (abre la paleta),
+  avisos, "Hola, Nombre" (nombre en `primary`) y avatar.
+- **Paleta ⌘K** (`components/shell/CommandPalette`): único lugar de los accesos directos.
+- **Página:** `Page` + `PageHeader` (migas o "← regreso", título 26 px semibold con
+  sus acciones en la misma fila, pestañas con `SegmentedControl` debajo). **Una sola
+  acción primaria por vista**; lo demás secundario, texto o "⋯" (`OverflowMenu`).
+- **Contenido:** grid de `Card` (2/3 + 1/3 en escritorio). Métricas con `StatTile`;
+  tarjetas con tono dentro de una card: `rounded-xl bg-background p-3`.
+- **Celular:** el menú es una hoja (hamburguesa), las tablas pasan a listas y la acción
+  principal es el botón flotante (FAB) abajo a la derecha. Escala táctil con `pointer-coarse:`.
+
 ## Radios
 
 Un solo origen: `--radius: 0.625rem` (10px). `rounded-sm` 6 · `rounded-md` 8 ·
@@ -65,6 +85,13 @@ Un solo origen: `--radius: 0.625rem` (10px). `rounded-sm` 6 · `rounded-md` 8 ·
 | Error o resultado que hay que leer y cerrar | `alertService` de `@/core/alert` |
 | Confirmación | `showDialog()` de `utils/dialogService` |
 | Diálogo que en móvil es hoja inferior | `components/ui/responsive-dialog` (`Credenza*`) |
+| Ventana, menú, paleta ⌘K | `components/shell/AppShell` (la arma `features/workspace`) |
+| Encabezado de página | `components/shell/Page` (`Page`, `PageHeader`) |
+| Pestañas / opciones cortas | `components/shell/SegmentedControl` |
+| Métrica (KPI) | `components/shell/StatTile` |
+| Menú "⋯" | `components/shell/OverflowMenu` |
+| Estado vacío | `components/shell/EmptyState` |
+| Gráfica | `components/ui/chart` (shadcn + recharts), ver `ledger/components/reports/MonthlyChart` |
 
 
 ## Accesibilidad mínima

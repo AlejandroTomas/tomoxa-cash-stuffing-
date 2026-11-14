@@ -8,7 +8,8 @@ import { toast } from "@/core/toast";
 import { useAppSelector } from "@/hooks/useReduxHooks";
 import { toLocalIsoDate } from "@/utils/localDate";
 import { paymentReminders } from "../domain/reminders";
-import { selectCardSummaries, selectLedgerLoaded } from "../selector";
+import { scheduleReminders } from "../domain/schedules";
+import { selectCardSummaries, selectLedgerLoaded, selectLedgerSettings } from "../selector";
 
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 
@@ -20,11 +21,12 @@ export function usePaymentReminders() {
   const loaded = useAppSelector(selectLedgerLoaded);
   const [today, setToday] = useState(() => toLocalIsoDate(new Date()));
   const cards = useAppSelector((state) => selectCardSummaries(state, today));
+  const settings = useAppSelector(selectLedgerSettings);
 
   useEffect(() => {
     if (!loaded) return;
-    void notifyPending(paymentReminders(cards, today));
-  }, [loaded, cards, today]);
+    void notifyPending([...paymentReminders(cards, today), ...scheduleReminders(settings.scheduled, today)]);
+  }, [loaded, cards, settings.scheduled, today]);
 
   useEffect(() => {
     // Cambiar `today` recalcula los avisos (y pasa de día si la app quedó abierta).
@@ -68,7 +70,7 @@ export function ReminderSettings() {
           Recordatorios de pago
         </h3>
         <p className="text-xs text-muted-foreground">
-          Te avisamos cuando se acerque la fecha límite de una tarjeta o toque apartar una mensualidad a meses. Por ahora el aviso llega al abrir Ahorroxa o mientras está abierta.
+          Te avisamos cuando se acerque la fecha límite de una tarjeta, toque apartar una mensualidad a meses o llegue un pago programado. Por ahora el aviso llega al abrir Ahorroxa o mientras está abierta.
         </p>
         <p className="mt-1 text-xs text-foreground/80">{STATUS_TEXT[status]}</p>
       </div>

@@ -3,23 +3,35 @@ import { computeBalances } from "../domain/balances";
 import { CARD_RESERVE_COLORS, checkAccount, checkArchiveAccount, reserveEnvelopeName, type AccountInput } from "../domain/accounts";
 import { checkSettings } from "../domain/cards";
 import { checkArchive, checkEnvelope } from "../domain/envelopes";
-import { DEFAULT_SETTINGS, startingData, type StartMode } from "../domain/seed";
-import type { Account, Envelope, LedgerSettings, Movement } from "../domain/types";
+import { normalizeSettings, startingData, type StartMode } from "../domain/seed";
+import { advanceDate, scheduleDraft } from "../domain/schedules";
+import type { Account, Envelope, LedgerSettings, Movement, ScheduledPayment } from "../domain/types";
 import { checkMovement, type MovementDraft } from "../domain/validation";
 import { LedgerRuleError } from "../errors/ledger-errors";
-import { ledgerRepository, type LedgerData, type LedgerRepository } from "../repositories/ledger.repository";
+import type { LedgerData, LedgerRepository } from "../repositories/ledger.repository";
 
 interface ServiceDeps {
   repository: LedgerRepository;
   now: () => Date;
   newId: () => string;
+  /** Quién registra (libro compartido). Se guarda en cada movimiento nuevo. */
+  actor?: string;
+}
+
+/** Tope de movimientos por importación de estado de cuenta. */
+export const IMPORT_MAX = 500;
+
+/** Un sobre o cuenta que usa un pago programado no se archiva (el pago quedaría sin dónde cobrarse). */
+function assertNotScheduled(data: LedgerData, uses: (schedule: ScheduledPayment) => boolean, what: string) {
+  const schedule = normalizeSettings(data.settings).scheduled.find(uses);
+  if (schedule) throw new LedgerRuleError({ code: "IN_USE", field: "form", message: `${what} lo usa el pago programado "${schedule.label}": cámbialo o bórralo en Programados primero.` });
 }
 
 /**
  * services/: las reglas del libro. Siempre valida contra lo guardado (no contra
  * lo que crea la pantalla), registra y devuelve lo nuevo. No sabe de React.
  */
-export function createLedgerService({ repository, now, newId }: ServiceDeps) {
+export function createLedgerService({ repository, now, newId, actor }: ServiceDeps) {
   /** Valida en orden (cada uno ya con los anteriores aplicados) y guarda todos juntos. */
   async function addValidated(drafts: readonly MovementDraft[]): Promise<Movement[]> {
     const data = await repository.loadAll();
@@ -34,11 +46,16 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
       }
       const issue = checkMovement(complete, { ...data, movements: [...data.movements, ...added] });
       if (issue) throw new LedgerRuleError(issue);
-      added.push({ ...complete, id: newId(), createdAt: at });
+      added.push({ ...complete, id: newId(), createdAt: at, ...(actor ? { createdBy: actor } : {}) });
     }
     if (added.length === 1) await repository.addMovement(added[0]);
     else await repository.addMovements(added);
     return added;
+  }
+
+  /** Escribir en un libro que nadie ha empezado dejaría datos sueltos (p. ej., ajustes de ejemplo). */
+  async function requireStarted(): Promise<void> {
+    if (!(await repository.isStarted())) throw new LedgerRuleError({ code: "NOT_STARTED", field: "form", message: "Primero elige cómo empezar tu libro." });
   }
 
   return {
@@ -51,7 +68,7 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
     /** Lee lo guardado. */
     async load(): Promise<LedgerData> {
       const data = await repository.loadAll();
-      return { ...data, settings: data.settings ?? DEFAULT_SETTINGS };
+      return { ...data, settings: normalizeSettings(data.settings) };
     },
 
     /** Empieza (o vuelve a empezar) de cero o con los datos de ejemplo. Reemplaza lo que hubiera. */
@@ -63,7 +80,7 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
     /** Todo el libro como respaldo (para descargar). */
     async exportBackup(): Promise<LedgerBackup> {
       const data = await repository.loadAll();
-      return createBackup({ accounts: data.accounts, envelopes: data.envelopes, movements: data.movements, settings: data.settings ?? DEFAULT_SETTINGS }, now().toISOString());
+      return createBackup({ accounts: data.accounts, envelopes: data.envelopes, movements: data.movements, settings: normalizeSettings(data.settings) }, now().toISOString());
     },
 
     /** Reemplaza el libro con un respaldo, solo si es válido completo. */
@@ -100,6 +117,43 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
       return addValidated(parts.map((part) => ({ ...part, splitId })));
     },
 
+    /**
+     * Varios movimientos independientes (renglones de un estado de cuenta): se
+     * validan en orden y se guardan todos o ninguno.
+     */
+    async recordMany(drafts: MovementDraft[]): Promise<Movement[]> {
+      if (!drafts.length) throw new LedgerRuleError({ code: "EMPTY_IMPORT", field: "form", message: "Elige al menos un movimiento." });
+      if (drafts.length > IMPORT_MAX) throw new LedgerRuleError({ code: "IMPORT_TOO_LARGE", field: "form", message: `Importa como máximo ${IMPORT_MAX} movimientos a la vez.` });
+      if (drafts.some((draft) => draft.kind !== "expense" && draft.kind !== "income")) {
+        throw new LedgerRuleError({ code: "INVALID_IMPORT", field: "form", message: "Solo se importan gastos e ingresos." });
+      }
+      return addValidated(drafts.map(({ splitId: _splitId, installments: _installments, scheduleId: _scheduleId, ...draft }) => draft));
+    },
+
+    /** Registra el pago programado que tocaba (con el monto y fecha reales) y lo pasa a su siguiente fecha. */
+    async confirmSchedule(scheduleId: string, { date, amountMinor }: { date: string; amountMinor: number }): Promise<{ movement: Movement; settings: LedgerSettings }> {
+      await requireStarted();
+      const settings = normalizeSettings((await repository.loadAll()).settings);
+      const schedule = settings.scheduled.find((candidate) => candidate.id === scheduleId);
+      if (!schedule) throw new LedgerRuleError({ code: "UNKNOWN_SCHEDULE", field: "form", message: "Ese pago programado ya no existe." });
+      const [movement] = await addValidated([scheduleDraft(schedule, { date, amountMinor })]);
+      const next = { ...settings, scheduled: settings.scheduled.map((candidate) => (candidate.id === scheduleId ? { ...candidate, nextDate: advanceDate(candidate.nextDate, candidate.frequency) } : candidate)) };
+      await repository.saveSettings(next);
+      return { movement, settings: next };
+    },
+
+    /** Omite esta vez un pago programado (no se pagó o ya se registró a mano): pasa a su siguiente fecha. */
+    async skipSchedule(scheduleId: string): Promise<LedgerSettings> {
+      await requireStarted();
+      const settings = normalizeSettings((await repository.loadAll()).settings);
+      if (!settings.scheduled.some((candidate) => candidate.id === scheduleId)) {
+        throw new LedgerRuleError({ code: "UNKNOWN_SCHEDULE", field: "form", message: "Ese pago programado ya no existe." });
+      }
+      const next = { ...settings, scheduled: settings.scheduled.map((candidate) => (candidate.id === scheduleId ? { ...candidate, nextDate: advanceDate(candidate.nextDate, candidate.frequency) } : candidate)) };
+      await repository.saveSettings(next);
+      return next;
+    },
+
     /** Cancela un movimiento registrando su inverso (el original no se toca). Un pago dividido se cancela completo. */
     async cancel(movementId: string, date: string): Promise<Movement[]> {
       const data = await repository.loadAll();
@@ -133,6 +187,7 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
       if (!envelope) throw new LedgerRuleError({ code: "UNKNOWN_ENVELOPE", field: "form", message: "Ese sobre no existe." });
       const issue = checkArchive(envelope, computeBalances(data), data.accounts);
       if (issue) throw new LedgerRuleError(issue);
+      assertNotScheduled(data, (schedule) => schedule.envelopeId === envelopeId, "Ese sobre");
       const archived = { ...envelope, archived: true };
       await repository.putEnvelope(archived);
       return archived;
@@ -140,9 +195,14 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
 
     /** Ingresos recurrentes y preferencias (validados). */
     async saveSettings(settings: LedgerSettings): Promise<LedgerSettings> {
+      await requireStarted();
       const data = await repository.loadAll();
-      const clean = { ...settings, recurringIncome: settings.recurringIncome.map((income) => ({ ...income, label: income.label.trim() })) };
-      const issue = checkSettings(clean, data.accounts);
+      const clean: LedgerSettings = {
+        ...settings,
+        recurringIncome: settings.recurringIncome.map((income) => ({ ...income, label: income.label.trim() })),
+        scheduled: (settings.scheduled ?? []).map((schedule) => ({ ...schedule, label: schedule.label.trim() })),
+      };
+      const issue = checkSettings(clean, data.accounts, data.envelopes);
       if (issue) throw new LedgerRuleError({ code: "INVALID_SETTINGS", ...issue });
       await repository.saveSettings(clean);
       return clean;
@@ -203,8 +263,9 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
       const data = await repository.loadAll();
       const account = data.accounts.find((candidate) => candidate.id === accountId);
       if (!account) throw new LedgerRuleError({ code: "UNKNOWN_ACCOUNT", field: "form", message: "Esa cuenta no existe." });
-      const issue = checkArchiveAccount(account, data.accounts, computeBalances(data), data.settings ?? DEFAULT_SETTINGS);
+      const issue = checkArchiveAccount(account, data.accounts, computeBalances(data), normalizeSettings(data.settings));
       if (issue) throw new LedgerRuleError(issue);
+      assertNotScheduled(data, (schedule) => schedule.accountId === accountId || schedule.envelopeId === account.card?.reserveEnvelopeId, "Esa cuenta");
       const reserve = account.card ? data.envelopes.find((envelope) => envelope.id === account.card?.reserveEnvelopeId) : undefined;
       const archived: Account = { ...account, archived: true };
       const envelope = reserve ? { ...reserve, archived: true } : null;
@@ -215,9 +276,3 @@ export function createLedgerService({ repository, now, newId }: ServiceDeps) {
 }
 
 export type LedgerService = ReturnType<typeof createLedgerService>;
-
-export const ledgerService = createLedgerService({
-  repository: ledgerRepository,
-  now: () => new Date(),
-  newId: () => crypto.randomUUID(),
-});

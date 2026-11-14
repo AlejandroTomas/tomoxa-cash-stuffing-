@@ -1,5 +1,6 @@
 import { combineReducers } from "@reduxjs/toolkit";
 
+import authReducer from "@/features/auth/authSlice";
 import ledgerReducer from "@/features/ledger/ledgerSlice";
 import loadingReducer from "./loadingSlice";
 
@@ -11,6 +12,8 @@ import loadingReducer from "./loadingSlice";
 export const reducers = combineReducers({
   /** Estado de carga de todos los thunks. Ver `loadingSlice.ts`. */
   loading: loadingReducer,
+  /** Sesión (usuario fijo, sin registro). */
+  auth: authReducer,
   /** Libro de movimientos (organizador de sobres). */
   ledger: ledgerReducer,
 });

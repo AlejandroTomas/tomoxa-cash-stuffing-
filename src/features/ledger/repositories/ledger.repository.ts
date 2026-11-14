@@ -9,13 +9,32 @@ export interface LedgerData {
   settings: LedgerSettings | null;
 }
 
+export type LedgerContents = Omit<LedgerData, "settings"> & { settings: LedgerSettings };
+
 /**
- * Acceso al libro en el dispositivo. Solo lectura y escritura: las reglas
- * viven en el servicio. Los movimientos solo se agregan (nunca se editan ni
- * se borran); corregir es agregar una cancelación. `replaceAll` es la única
- * excepción: empezar (de cero o con el ejemplo) o importar un respaldo.
+ * Dónde se guarda el libro. Solo lectura y escritura: las reglas viven en el
+ * servicio. Los movimientos solo se agregan (nunca se editan ni se borran);
+ * corregir es agregar una cancelación. `replaceAll` es la única excepción:
+ * empezar (de cero o con el ejemplo) o importar un respaldo.
+ *
+ * Implementaciones: MongoDB en el servidor (`ledger.mongo.ts`, la de la app) e
+ * IndexedDB en el dispositivo (aquí abajo: la de las versiones sin servidor, que
+ * ahora solo se lee para subir esos datos, y la de los tests del servicio).
  */
-export function createLedgerRepository(database: () => LedgerDatabase = ledgerDatabase) {
+export interface LedgerRepository {
+  loadAll(): Promise<LedgerData>;
+  isStarted(): Promise<boolean>;
+  replaceAll(data: LedgerContents, at: string): Promise<void>;
+  addMovement(movement: Movement): Promise<void>;
+  addMovements(movements: readonly Movement[]): Promise<void>;
+  putAccountWithEnvelope(account: Account, envelope: Envelope | null): Promise<void>;
+  putEnvelope(envelope: Envelope): Promise<void>;
+  putAccount(account: Account): Promise<void>;
+  saveSettings(settings: LedgerSettings): Promise<void>;
+}
+
+/** El libro en IndexedDB (Dexie) de este dispositivo. */
+export function createLedgerRepository(database: () => LedgerDatabase = ledgerDatabase): LedgerRepository {
   return {
     /** Lee todo (movimientos en orden cronológico de registro). */
     async loadAll(): Promise<LedgerData> {
@@ -35,7 +54,7 @@ export function createLedgerRepository(database: () => LedgerDatabase = ledgerDa
     },
 
     /** Reemplaza todo el libro (empezar, importar o restablecer). Todo o nada. */
-    async replaceAll(data: Omit<LedgerData, "settings"> & { settings: LedgerSettings }, at: string): Promise<void> {
+    async replaceAll(data: LedgerContents, at: string): Promise<void> {
       const db = database();
       await db.transaction("rw", [db.accounts, db.envelopes, db.movements, db.meta], async () => {
         await Promise.all([db.accounts.clear(), db.envelopes.clear(), db.movements.clear(), db.meta.clear()]);
@@ -80,6 +99,5 @@ export function createLedgerRepository(database: () => LedgerDatabase = ledgerDa
   };
 }
 
-export type LedgerRepository = ReturnType<typeof createLedgerRepository>;
-
-export const ledgerRepository = createLedgerRepository();
+/** El libro que quedó guardado en este dispositivo (versiones sin servidor). */
+export const localLedgerRepository = createLedgerRepository();

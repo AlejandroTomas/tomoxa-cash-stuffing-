@@ -29,6 +29,12 @@ export const DEFAULT_SETTINGS: LedgerSettings = {
     { id: "payroll", label: "Nómina", weekday: 5, accountId: "debit" },
     { id: "weekly-cash", label: "Efectivo semanal", weekday: 1, accountId: "cash" },
   ],
+  scheduled: [
+    { id: "rent", label: "Renta", amountMinor: 650000, variable: false, envelopeId: "available", accountId: "debit", frequency: "monthly", nextDate: "2026-11-02", subscription: false, remindDaysBefore: 3 },
+    { id: "internet", label: "Internet", amountMinor: 39900, variable: false, envelopeId: "available", accountId: "debit", frequency: "monthly", nextDate: "2026-10-20", subscription: false, remindDaysBefore: 3 },
+    { id: "power", label: "Luz", amountMinor: 45000, variable: true, envelopeId: "available", accountId: "debit", frequency: "bimonthly", nextDate: "2026-11-15", subscription: false, remindDaysBefore: 5 },
+    { id: "streaming", label: "Suscripción de streaming", amountMinor: 21900, variable: false, envelopeId: "available", accountId: "visa", frequency: "monthly", nextDate: "2026-10-12", subscription: true, remindDaysBefore: 2 },
+  ],
   weekStartsOn: 1,
   currency: "MXN",
 };
@@ -123,8 +129,14 @@ export type StartMode = "empty" | "sample";
 /** De cero: solo los destinos internos para ingresos y reserva de tarjeta. */
 export const EMPTY_ENVELOPES: Envelope[] = SEED_ENVELOPES.filter((envelope) => envelope.id === "available" || envelope.id === "card");
 
-/** Sin ingresos recurrentes de demostración. */
-export const EMPTY_SETTINGS: LedgerSettings = { ...DEFAULT_SETTINGS, recurringIncome: [] };
+/** Sin ingresos recurrentes ni pagos programados de demostración. */
+export const EMPTY_SETTINGS: LedgerSettings = { ...DEFAULT_SETTINGS, recurringIncome: [], scheduled: [] };
+
+/** Ajustes guardados por una versión anterior (sin pagos programados) → completos. */
+export function normalizeSettings(settings: Partial<LedgerSettings> | null | undefined): LedgerSettings {
+  if (!settings) return DEFAULT_SETTINGS;
+  return { ...EMPTY_SETTINGS, ...settings, scheduled: settings.scheduled ?? [] };
+}
 
 /** Lo que se guarda al empezar. */
 export function startingData(mode: StartMode): { accounts: Account[]; envelopes: Envelope[]; movements: Movement[]; settings: LedgerSettings } {
