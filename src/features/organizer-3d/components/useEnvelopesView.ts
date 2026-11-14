@@ -1,52 +1,21 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import type { BudgetPeriod } from "@/features/ledger/domain/types";
+import { BUDGET_PERIODS } from "@/features/ledger/domain/budget";
+import { useLocalPreference } from "@/hooks/useLocalPreference";
 
 /** Cómo se ve la sección Sobres: lista (por defecto) o el organizador 3D (opcional). */
 export type EnvelopesView = "list" | "3d";
+const VIEWS: readonly EnvelopesView[] = ["list", "3d"];
 
-const STORAGE_KEY = "ahorroxa.envelopes-view";
-const CHANGE_EVENT = "ahorroxa:envelopes-view";
-/** Sin almacenamiento (modo privado, bloqueado), la preferencia vive en memoria hasta recargar. */
-let memory: EnvelopesView | null = null;
-
-function read(): EnvelopesView {
-  if (memory) return memory;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "3d" ? "3d" : "list";
-  } catch {
-    return "list";
-  }
-}
-
-function subscribe(onChange: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) onChange();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(CHANGE_EVENT, onChange);
-  };
-}
-
-/**
- * Vista elegida por quien mira (preferencia de este navegador, no dato del
- * libro). En el servidor y la hidratación es "list": la escena 3D solo se carga
- * si se elige.
- */
+/** Vista elegida por quien mira. En el servidor es "list": la escena 3D solo se carga si se elige. */
 export function useEnvelopesView() {
-  const view = useSyncExternalStore<EnvelopesView>(subscribe, read, () => "list");
-  const setView = useCallback((next: EnvelopesView) => {
-    memory = next;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-      memory = null;
-    } catch {
-      // Se queda en memoria.
-    }
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-  }, []);
+  const [view, setView] = useLocalPreference("ahorroxa.envelopes-view", VIEWS, "list");
   return { view, setView };
+}
+
+/** Periodo con el que se lee la cuenta de cada sobre (semana por defecto). */
+export function useEnvelopesPeriod() {
+  const [period, setPeriod] = useLocalPreference<BudgetPeriod>("ahorroxa.envelopes-period", BUDGET_PERIODS, "week");
+  return { period, setPeriod };
 }

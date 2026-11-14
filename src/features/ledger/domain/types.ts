@@ -26,9 +26,10 @@ export interface CardSettings {
 
 export type EnvelopeIcon = "wallet" | "card" | "piggy" | "banknote" | "calendar" | "chart";
 
-export type BudgetPeriod = "week" | "month";
+/** Semana, quincena (del 1 al 15 y del 16 a fin de mes) o mes. */
+export type BudgetPeriod = "week" | "fortnight" | "month";
 
-/** Cuánto se piensa gastar de un sobre por semana o por mes. */
+/** Meta del sobre: cuánto apartar (y gastar) por semana, quincena o mes. */
 export interface EnvelopeBudget {
   amountMinor: number;
   period: BudgetPeriod;

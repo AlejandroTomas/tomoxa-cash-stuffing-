@@ -12,6 +12,7 @@ import { toast } from "@/core/toast";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
 import { cn } from "@/lib/utils";
+import { BUDGET_PERIOD_CURRENT } from "../../domain/budget";
 import { installmentDraft, paymentDueSoon, type CardSummary } from "../../domain/cards";
 import type { InstallmentPlan } from "../../domain/installments";
 import { formatMinor } from "../../domain/money";
@@ -164,8 +165,8 @@ function BudgetsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Presupuestos</CardTitle>
-        <CardDescription>Gastado en el periodo contra lo planeado.</CardDescription>
+        <CardTitle>Metas de los sobres</CardTitle>
+        <CardDescription>Lo gastado en el periodo contra la meta de cada sobre.</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col gap-4 text-sm">
@@ -185,7 +186,7 @@ function BudgetsCard() {
                 </div>
                 <Progress value={Math.min(100, (budget.spentMinor / budget.amountMinor) * 100)} className={cn("h-1.5", over && "[&>div]:bg-destructive")} />
                 <p className={cn("text-xs tabular-nums", over ? "text-destructive" : "text-muted-foreground")}>
-                  {formatMinor(budget.spentMinor)} de {formatMinor(budget.amountMinor)} {budget.period === "week" ? "esta semana" : "este mes"}
+                  {formatMinor(budget.spentMinor)} de {formatMinor(budget.amountMinor)} {BUDGET_PERIOD_CURRENT[budget.period]}
                   {over && ` · te pasaste por ${formatMinor(-budget.remainingMinor)}`}
                 </p>
               </li>

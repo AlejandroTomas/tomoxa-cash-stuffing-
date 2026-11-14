@@ -2,10 +2,14 @@ Sección **Sobres** (`/sobres`; `/organizer` redirige ahí), dentro de la ventan
 de la app (`features/workspace`). Tiene dos vistas y quien mira elige (se guarda
 en su navegador, `useEnvelopesView`):
 
-- **Lista** (por defecto, `EnvelopesSection` + `list/EnvelopesList`): mismo diseño
-  que las demás páginas. Cifras de arriba (sin repartir, apartado, sobregirados),
-  sobres y reservas de tarjetas con saldo y presupuesto, y el detalle del elegido
-  (a la derecha en computadora, en hoja en el celular) con sus acciones y movimientos.
+- **Lista** (por defecto, `EnvelopesSection` + `list/EnvelopesList`): cada sobre
+  es una tarjeta de color vivo (`list/EnvelopeCard`) con "te queda" en grande y lo
+  gastado en el periodo. Se elige el periodo: semana (por defecto), quincena o mes
+  (`useEnvelopesPeriod`, en este navegador). En computadora: la cartera
+  (`list/EnvelopeWallet`, con tu dinero y los sobres con más saldo asomando),
+  las cifras, las tarjetas en cuadrícula y el detalle a la derecha. En el celular:
+  carrusel de tarjetas y el detalle del que está al frente. El detalle trae la
+  cuenta del periodo, la meta, las acciones y los movimientos del periodo.
 - **3D** (opcional, `OrganizerExperience`): organizador con sobres extraíbles e
   interfaz de vidrio encima. Se descarga solo al elegirla (`next/dynamic`). Tres
   estilos, con los mismos sobres y datos: **carpeta** de cuero con sobres

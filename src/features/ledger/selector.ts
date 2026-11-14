@@ -4,6 +4,8 @@ import type { RootState } from "@/store";
 import { computeBalances, moneyBreakdown, overdrawn, totalCash, unbackedDebt } from "./domain/balances";
 import { UNASSIGNED_ENVELOPE_ID } from "./domain/envelopes";
 import { budgetStatus, type BudgetStatus } from "./domain/budget";
+import { envelopePeriodSummary, type EnvelopePeriodSummary } from "./domain/envelopePeriod";
+import type { BudgetPeriod } from "./domain/types";
 import { cardSummaries } from "./domain/cards";
 import { deferredByCard, installmentPlans } from "./domain/installments";
 import { scheduleStatuses } from "./domain/schedules";
@@ -60,6 +62,25 @@ export const selectBudgets = createSelector(
       if (status) budgets[envelope.id] = status;
     }
     return budgets;
+  },
+);
+
+/** La cuenta del periodo (semana, quincena o mes que contiene `today`) de cada sobre activo. */
+export const selectEnvelopePeriods = createSelector(
+  [
+    selectActiveEnvelopes,
+    selectMovements,
+    selectAccounts,
+    selectBalances,
+    selectLedgerSettings,
+    (_state: RootState, today: string) => today,
+    (_state: RootState, _today: string, period: BudgetPeriod) => period,
+  ],
+  (envelopes, movements, accounts, balances, settings, today, period) => {
+    const context = { movements, accounts, reversed: balances.reversed, today, weekStartsOn: settings.weekStartsOn };
+    const summaries: Record<string, EnvelopePeriodSummary> = {};
+    for (const envelope of envelopes) summaries[envelope.id] = envelopePeriodSummary(envelope.id, period, context);
+    return summaries;
   },
 );
 

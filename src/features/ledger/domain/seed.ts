@@ -16,12 +16,12 @@ export const SEED_ACCOUNTS: Account[] = [
 ];
 
 export const SEED_ENVELOPES: Envelope[] = [
-  { id: "available", name: "Disponible", description: "Dinero sin asignar, listo para repartir", color: "#7f9fe6", icon: "wallet", order: 0, archived: false },
-  { id: "card", name: "Tarjeta", description: "Dinero apartado para tu tarjeta de crédito", color: "#ee8586", icon: "card", order: 1, archived: false },
-  { id: "savings", name: "Ahorro", description: "Tu meta de ahorro del mes", color: "#7cc3a3", icon: "piggy", order: 2, archived: false },
-  { id: "cash", name: "Efectivo", description: "Billetes para gastos del día a día", color: "#ecb46c", icon: "banknote", order: 3, archived: false, budget: { amountMinor: 95000, period: "week" } },
-  { id: "week", name: "Semana", description: "Presupuesto de gastos de esta semana", color: "#ad94db", icon: "calendar", order: 4, archived: false, budget: { amountMinor: 120000, period: "week" } },
-  { id: "fund", name: "Fondo", description: "Reserva para emergencias", color: "#949eae", icon: "chart", order: 5, archived: false },
+  { id: "available", name: "Disponible", description: "Dinero sin asignar, listo para repartir", color: "#2f6bff", icon: "wallet", order: 0, archived: false },
+  { id: "card", name: "Tarjeta", description: "Dinero apartado para tu tarjeta de crédito", color: "#f03e6e", icon: "card", order: 1, archived: false },
+  { id: "savings", name: "Ahorro", description: "Tu meta de ahorro del mes", color: "#0e9f6e", icon: "piggy", order: 2, archived: false },
+  { id: "cash", name: "Efectivo", description: "Billetes para gastos del día a día", color: "#ffb21e", icon: "banknote", order: 3, archived: false, budget: { amountMinor: 95000, period: "week" } },
+  { id: "week", name: "Semana", description: "Presupuesto de gastos de esta semana", color: "#635bff", icon: "calendar", order: 4, archived: false, budget: { amountMinor: 120000, period: "week" } },
+  { id: "fund", name: "Fondo", description: "Reserva para emergencias", color: "#1a1f36", icon: "chart", order: 5, archived: false },
 ];
 
 export const DEFAULT_SETTINGS: LedgerSettings = {

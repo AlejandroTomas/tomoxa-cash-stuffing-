@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { MoneyBreakdown } from "@/features/ledger/domain/balances";
-import { BUDGET_PERIOD_LABELS, type BudgetStatus } from "@/features/ledger/domain/budget";
+import { BUDGET_PERIOD_ADJECTIVES, BUDGET_PERIOD_LABELS, budgetGoal, type BudgetStatus } from "@/features/ledger/domain/budget";
 import type { EnvelopeActivity } from "../domain/document";
 import { parseLocalDate } from "@/utils/localDate";
 import type { EnvelopeItem } from "../domain/envelopeView";
@@ -241,7 +241,7 @@ function BudgetRow({ budget, busy, onFund }: { budget: BudgetStatus; busy: boole
     <div className="py-3">
       <div className="flex items-center gap-3">
         <Gauge className="size-4.5 text-muted-foreground" aria-hidden="true" />
-        <dt className="flex-1 text-foreground/80">Presupuesto</dt>
+        <dt className="flex-1 text-foreground/80">Meta {BUDGET_PERIOD_ADJECTIVES[budget.period]}</dt>
         <dd className="font-medium text-foreground tabular-nums">
           {pesos(budget.spentMinor)} <span className="font-normal text-muted-foreground">de {pesos(budget.amountMinor)}</span>
         </dd>
@@ -258,8 +258,7 @@ function BudgetRow({ budget, busy, onFund }: { budget: BudgetStatus; busy: boole
       </div>
       <div className="mt-1.5 ml-7.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
         <span className={cn("tabular-nums", over ? "text-destructive" : "text-muted-foreground")}>
-          {over ? `Te pasaste por ${pesos(-budget.remainingMinor)}` : `Quedan ${pesos(budget.remainingMinor)}`} · {BUDGET_PERIOD_LABELS[budget.period]} hasta el{" "}
-          {formatShortDate(budget.end).replace(/ \d{4}$/, "")}
+          {budgetGoal(budget).text} · {BUDGET_PERIOD_LABELS[budget.period]} hasta el {formatShortDate(budget.end).replace(/ \d{4}$/, "")}
         </span>
         {budget.toFundMinor > 0 && (
           <button type="button" disabled={busy} onClick={() => onFund(budget.toFundMinor)} className="font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50">

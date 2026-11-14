@@ -1,17 +1,23 @@
 import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
 import { isInstallmentPurchase } from "./balances";
+import { formatMinor } from "./money";
 import type { BudgetPeriod, Envelope, EnvelopeBudget, LedgerSettings, Movement } from "./types";
 
 /** Tope de un presupuesto (centavos): $10,000,000. */
 export const BUDGET_MAX_MINOR = 1_000_000_000;
 
-export const BUDGET_PERIOD_LABELS: Record<BudgetPeriod, string> = { week: "semana", month: "mes" };
+export const BUDGET_PERIODS: readonly BudgetPeriod[] = ["week", "fortnight", "month"];
+export const BUDGET_PERIOD_LABELS: Record<BudgetPeriod, string> = { week: "semana", fortnight: "quincena", month: "mes" };
+/** "semanal", "quincenal", "mensual". */
+export const BUDGET_PERIOD_ADJECTIVES: Record<BudgetPeriod, string> = { week: "semanal", fortnight: "quincenal", month: "mensual" };
+/** "esta semana", "esta quincena", "este mes". */
+export const BUDGET_PERIOD_CURRENT: Record<BudgetPeriod, string> = { week: "esta semana", fortnight: "esta quincena", month: "este mes" };
 
 /**
  * Qué cuenta como gasto del sobre: los gastos (una compra a meses no, porque no
  * sale del sobre) y las mensualidades que el sobre aparta para la tarjeta.
  */
-const countsAsSpending = (movement: Movement) =>
+export const countsAsSpending = (movement: Movement) =>
   (movement.kind === "expense" && !isInstallmentPurchase(movement)) || (movement.kind === "assignment" && movement.installmentOf !== undefined);
 
 /** Primer y último día (incluidos) del periodo que contiene `date`. */
@@ -19,6 +25,14 @@ export function budgetRange(date: string, period: BudgetPeriod, weekStartsOn: Le
   const day = parseLocalDate(date);
   if (period === "month") {
     return { start: toLocalIsoDate(new Date(day.getFullYear(), day.getMonth(), 1)), end: toLocalIsoDate(new Date(day.getFullYear(), day.getMonth() + 1, 0)) };
+  }
+  if (period === "fortnight") {
+    // Quincena: del 1 al 15 y del 16 al último día del mes.
+    const first = day.getDate() <= 15;
+    return {
+      start: toLocalIsoDate(new Date(day.getFullYear(), day.getMonth(), first ? 1 : 16)),
+      end: toLocalIsoDate(first ? new Date(day.getFullYear(), day.getMonth(), 15) : new Date(day.getFullYear(), day.getMonth() + 1, 0)),
+    };
   }
   const back = (day.getDay() - weekStartsOn + 7) % 7;
   const start = new Date(day.getFullYear(), day.getMonth(), day.getDate() - back);
@@ -67,4 +81,15 @@ export function budgetStatus(
 
 /** Un presupuesto válido: monto entero positivo hasta el tope y periodo conocido. */
 export const isValidBudget = (budget: EnvelopeBudget) =>
-  Number.isInteger(budget.amountMinor) && budget.amountMinor > 0 && budget.amountMinor <= BUDGET_MAX_MINOR && (budget.period === "week" || budget.period === "month");
+  Number.isInteger(budget.amountMinor) && budget.amountMinor > 0 && budget.amountMinor <= BUDGET_MAX_MINOR && BUDGET_PERIODS.includes(budget.period);
+
+/**
+ * Cómo va la meta de un sobre, en una frase. La meta dice cuánto apartar por
+ * periodo; lo que puedes gastar siempre es el saldo del sobre, no esta frase.
+ */
+export function budgetGoal(status: BudgetStatus): { tone: "over" | "short" | "done"; text: string } {
+  const adjective = BUDGET_PERIOD_ADJECTIVES[status.period];
+  if (status.spentMinor > status.amountMinor) return { tone: "over", text: `Gastaste ${formatMinor(status.spentMinor - status.amountMinor)} más que tu meta ${adjective}` };
+  if (status.toFundMinor > 0) return { tone: "short", text: `Te faltan ${formatMinor(status.toFundMinor)} por apartar` };
+  return { tone: "done", text: `Meta ${adjective} cubierta` };
+}

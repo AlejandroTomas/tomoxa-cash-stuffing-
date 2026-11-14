@@ -77,4 +77,4 @@ export function checkArchiveAccount(account: Account, accounts: readonly Account
 }
 
 /** Colores de los sobres de reserva de tarjetas nuevas (se reparten en orden). */
-export const CARD_RESERVE_COLORS = ["#ee8586", "#e49ac0", "#9a8de0", "#6fb7d6", "#e6a06c", "#88b97a"] as const;
+export { CARD_RESERVE_COLORS } from "./palette";

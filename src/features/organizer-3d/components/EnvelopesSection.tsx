@@ -8,10 +8,11 @@ import { SegmentedControl } from "@/components/shell/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/core/toast";
 import { useLedgerActions } from "@/features/ledger/components/shared/ledgerActions";
+import type { BudgetPeriod } from "@/features/ledger/domain/types";
 import type { EnvelopeItem } from "../domain/envelopeView";
 import { EditEnvelopeDialog } from "./EditEnvelopeDialog";
 import { EnvelopesList } from "./list/EnvelopesList";
-import { useEnvelopesView, type EnvelopesView } from "./useEnvelopesView";
+import { useEnvelopesPeriod, useEnvelopesView, type EnvelopesView } from "./useEnvelopesView";
 import { useLedgerData } from "./useLedgerData";
 
 // La escena 3D (Three.js + GSAP) solo se descarga si se elige esa vista.
@@ -19,6 +20,12 @@ const OrganizerExperience = dynamic(() => import("./OrganizerExperience").then((
   ssr: false,
   loading: () => <p className="py-16 text-center text-sm text-muted-foreground">Preparando la vista 3D…</p>,
 });
+
+const PERIOD_OPTIONS = [
+  { value: "week", label: "Semana" },
+  { value: "fortnight", label: "Quincena" },
+  { value: "month", label: "Mes" },
+] as const satisfies readonly { value: BudgetPeriod; label: string }[];
 
 const VIEW_OPTIONS = [
   { value: "list", label: "Lista" },
@@ -31,6 +38,7 @@ const VIEW_OPTIONS = [
  */
 export function EnvelopesSection() {
   const { view, setView } = useEnvelopesView();
+  const { period, setPeriod } = useEnvelopesPeriod();
   const { openMove } = useLedgerActions();
   const { envelopes, saveStyle, createEnvelope } = useLedgerData();
   /** Sobre a editar; "new" = crear uno. */
@@ -42,7 +50,7 @@ export function EnvelopesSection() {
     <PageHeader
       crumbs={["Dinero"]}
       title="Sobres"
-      description={view === "list" ? "Para qué es cada peso: aparta, gasta y revisa cada sobre." : undefined}
+      description="Para qué es cada peso: cuánto apartaste, cuánto gastaste y cuánto te queda."
       actions={
         view === "list" ? (
           <>
@@ -56,7 +64,12 @@ export function EnvelopesSection() {
           </>
         ) : undefined
       }
-      tabs={<SegmentedControl label="Vista de sobres" value={view} onChange={setView} options={VIEW_OPTIONS} />}
+      tabs={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl label="Periodo de la cuenta" value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />
+          <SegmentedControl size="sm" label="Vista de sobres" value={view} onChange={setView} options={VIEW_OPTIONS} />
+        </div>
+      }
     />
   );
 
@@ -78,7 +91,7 @@ export function EnvelopesSection() {
   return (
     <Page>
       {header}
-      <EnvelopesList onEdit={setEditing} onCreate={() => setEditing("new")} />
+      <EnvelopesList period={period} onEdit={setEditing} onCreate={() => setEditing("new")} />
       <EditEnvelopeDialog
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}

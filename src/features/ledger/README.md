@@ -91,16 +91,29 @@ duplicados (mismo monto y cuenta a ±3 días) y propone el sobre por el concepto
 Al servidor solo llegan los renglones elegidos (`recordMany`: todos o ninguno, en
 orden de fecha). En una tarjeta solo se importan compras. **Exportar:** `exportCsv`.
 
-**Presupuesto** (`budget`): un sobre puede tener un monto por semana o por mes
-(`envelope.budget`, opcional). `budgetStatus` suma los gastos del sobre en el
-periodo actual (la semana empieza según `weekStartsOn`; con tarjeta también
-cuentan, sin cancelados). Falta apartar = presupuesto − gastado − saldo: el dinero
-que sobró de periodos anteriores cuenta. Es solo un plan: no bloquea gastos.
+**Lo que te queda = el saldo del sobre.** Es la única cifra de "cuánto puedo
+gastar", como el efectivo dentro de un sobre de verdad. `envelopePeriodSummary`
+la explica por periodo (semana, quincena o mes): venías con + apartaste − pasaste
+a otros sobres − gastaste − pagaste tarjeta = te queda. Los cancelados no cuentan
+en ningún lado, así que siempre cuadra con el saldo (hay prueba con los datos de
+ejemplo). La semana empieza según `weekStartsOn`; la quincena va del 1 al 15 y del
+16 a fin de mes.
+
+**Meta** (`budget`, en la interfaz "meta de apartado"): un sobre puede tener un
+monto por semana, quincena o mes (`envelope.budget`, opcional). `budgetStatus`
+suma los gastos del sobre en el periodo (con tarjeta también cuentan). Falta
+apartar = meta − gastado − saldo: lo que sobró antes cuenta. `budgetGoal` lo dice
+en una frase ("Te faltan $X por apartar", "Meta semanal cubierta", "Gastaste $X
+más que tu meta"). Nunca se muestra como un segundo "te queda". No bloquea gastos.
+
+**Colores** (`palette`): paleta viva con degradado y tinta por color. Los colores
+de la paleta anterior se traducen al leer el libro (`normalizeEnvelopes` en
+`load` y en el respaldo), así que los datos viejos se ven con la nueva.
 
 ```
 domain/        schemas (Zod de API y respaldo) · schedules · subscriptions · reports · statementImport · exportCsv · alerts ·
                types · balances (saldos, deuda sin respaldo) · validation (reglas) ·
-               envelopes (crear/editar/archivar) · budget (presupuesto por periodo) · statement (cortes) · seed (datos de ejemplo) ·
+               envelopes (crear/editar/archivar) · budget (meta por periodo) · envelopePeriod (la cuenta del periodo) · palette (colores) · statement (cortes) · seed (datos de ejemplo) ·
                cards (resumen por tarjeta, ajustes, ingresos del día) · money (montos ↔ texto) ·
                accounts (crear/editar/archivar cuentas) · installments (meses sin intereses) ·
                details (de dónde salió y a dónde fue) · reminders (avisos de pago) ·

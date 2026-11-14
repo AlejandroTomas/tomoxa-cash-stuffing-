@@ -52,6 +52,10 @@
   --fill: oklch(0.3 0.03 30 / 6%);
   --fill-strong: oklch(0.3 0.03 30 / 10%);
   --fill-selected: oklch(0.3 0.03 30 / 8%);
+  /* Cartera de la sección Sobres: tinta azul marino (como Stripe) para que resalten los colores vivos. */
+  --wallet: oklch(0.24 0.045 268);
+  --wallet-foreground: oklch(0.97 0.01 268);
+  --wallet-muted: oklch(0.72 0.04 268);
   --divider: oklch(0.3 0.03 30 / 9%);
   /* Sombras: las tarjetas se separan del fondo por sombra, no por línea. */
   --elevation-card: 0 1px 2px oklch(0.3 0.03 30 / 6%), 0 4px 12px oklch(0.3 0.03 30 / 4%);
@@ -119,6 +123,9 @@
   --color-fill-strong: var(--fill-strong);
   --color-fill-selected: var(--fill-selected);
   --color-divider: var(--divider);
+  --color-wallet: var(--wallet);
+  --color-wallet-foreground: var(--wallet-foreground);
+  --color-wallet-muted: var(--wallet-muted);
   --shadow-card: var(--elevation-card);
   --shadow-float: var(--elevation-float);
   --radius-sm: calc(var(--radius) - 4px);
@@ -185,6 +192,9 @@ body {
   --fill: oklch(1 0 0 / 7%);
   --fill-strong: oklch(1 0 0 / 11%);
   --fill-selected: oklch(1 0 0 / 10%);
+  --wallet: oklch(0.3 0.05 268);
+  --wallet-foreground: oklch(0.97 0.01 268);
+  --wallet-muted: oklch(0.75 0.04 268);
   --divider: oklch(1 0 0 / 8%);
   --elevation-card: 0 1px 2px oklch(0 0 0 / 30%), 0 4px 14px oklch(0 0 0 / 22%);
   --elevation-float: 0 12px 26px oklch(0 0 0 / 35%), 0 40px 48px oklch(0 0 0 / 30%);

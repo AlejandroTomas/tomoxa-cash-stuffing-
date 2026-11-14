@@ -3,6 +3,7 @@ import { computeBalances } from "../domain/balances";
 import { CARD_RESERVE_COLORS, checkAccount, checkArchiveAccount, reserveEnvelopeName, type AccountInput } from "../domain/accounts";
 import { checkSettings } from "../domain/cards";
 import { checkArchive, checkEnvelope } from "../domain/envelopes";
+import { normalizeEnvelopes } from "../domain/palette";
 import { normalizeSettings, startingData, type StartMode } from "../domain/seed";
 import { advanceDate, scheduleDraft } from "../domain/schedules";
 import type { Account, Envelope, LedgerSettings, Movement, ScheduledPayment } from "../domain/types";
@@ -65,10 +66,10 @@ export function createLedgerService({ repository, now, newId, actor }: ServiceDe
       return this.load();
     },
 
-    /** Lee lo guardado. */
+    /** Lee lo guardado (con los colores de sobre de la paleta vigente). */
     async load(): Promise<LedgerData> {
       const data = await repository.loadAll();
-      return { ...data, settings: normalizeSettings(data.settings) };
+      return { ...data, envelopes: normalizeEnvelopes(data.envelopes), settings: normalizeSettings(data.settings) };
     },
 
     /** Empieza (o vuelve a empezar) de cero o con los datos de ejemplo. Reemplaza lo que hubiera. */
@@ -80,7 +81,7 @@ export function createLedgerService({ repository, now, newId, actor }: ServiceDe
     /** Todo el libro como respaldo (para descargar). */
     async exportBackup(): Promise<LedgerBackup> {
       const data = await repository.loadAll();
-      return createBackup({ accounts: data.accounts, envelopes: data.envelopes, movements: data.movements, settings: normalizeSettings(data.settings) }, now().toISOString());
+      return createBackup({ accounts: data.accounts, envelopes: normalizeEnvelopes(data.envelopes), movements: data.movements, settings: normalizeSettings(data.settings) }, now().toISOString());
     },
 
     /** Reemplaza el libro con un respaldo, solo si es válido completo. */

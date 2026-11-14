@@ -16,6 +16,7 @@ import {
   CredenzaTitle,
 } from "@/components/ui/responsive-dialog";
 import { cn } from "@/lib/utils";
+import { BUDGET_PERIOD_LABELS } from "@/features/ledger/domain/budget";
 import { filteredField, sanitizeAmountText } from "@/utils/numericInput";
 import {
   ENVELOPE_DESCRIPTION_MAX,
@@ -47,8 +48,9 @@ interface EditEnvelopeDialogProps {
 }
 
 const BUDGET_OPTIONS: { value: EnvelopeForm["budgetPeriod"]; label: string }[] = [
-  { value: "none", label: "Ninguno" },
+  { value: "none", label: "Sin meta" },
   { value: "week", label: "Semanal" },
+  { value: "fortnight", label: "Quincenal" },
   { value: "month", label: "Mensual" },
 ];
 
@@ -232,8 +234,8 @@ function EditEnvelopeForm({
       </fieldset>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Presupuesto</legend>
-        <div role="radiogroup" aria-label="Presupuesto del sobre" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        <legend className="text-sm font-medium">Meta de apartado</legend>
+        <div role="radiogroup" aria-label="Meta de apartado del sobre" className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1">
           {BUDGET_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -258,7 +260,7 @@ function EditEnvelopeForm({
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0.00"
-                aria-label={budgetPeriod === "week" ? "Cuánto gastar por semana" : "Cuánto gastar por mes"}
+                aria-label={`Cuánto apartar por ${BUDGET_PERIOD_LABELS[budgetPeriod]}`}
                 aria-invalid={Boolean(errors.budgetAmount)}
                 aria-describedby={errors.budgetAmount ? "envelope-budget-error" : "envelope-budget-hint"}
                 className="h-11 rounded-xl pl-7 tabular-nums"
@@ -271,7 +273,7 @@ function EditEnvelopeForm({
               </p>
             ) : (
               <p id="envelope-budget-hint" className="text-xs text-muted-foreground">
-                Cuánto piensas gastar de este sobre {budgetPeriod === "week" ? "cada semana" : "cada mes"}.
+                Cuánto apartas en este sobre cada {BUDGET_PERIOD_LABELS[budgetPeriod]} para gastarlo. Lo que sobra se queda en el sobre.
               </p>
             )}
           </>

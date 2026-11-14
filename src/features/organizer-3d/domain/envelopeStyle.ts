@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { BUDGET_MAX_MINOR } from "@/features/ledger/domain/budget";
 import { minorToInput, parseAmountMinor } from "@/features/ledger/domain/money";
+import { ENVELOPE_PALETTE } from "@/features/ledger/domain/palette";
 import type { BudgetPeriod, EnvelopeBudget } from "@/features/ledger/domain/types";
 import type { EnvelopeIcon } from "../domain/envelopeView";
 
-/** Colores de plástico disponibles al editar un sobre (paleta de datos, igual en ambos temas). */
-export const ENVELOPE_PALETTE = ["#7f9fe6", "#ee8586", "#7cc3a3", "#ecb46c", "#ad94db", "#949eae", "#e48fb6", "#6fbcc6"] as const;
+/** Colores disponibles al editar un sobre: la paleta viva del libro (datos, iguales en ambos temas). */
+export { ENVELOPE_PALETTE } from "@/features/ledger/domain/palette";
 
 export const ENVELOPE_ICON_OPTIONS: readonly EnvelopeIcon[] = ["wallet", "card", "piggy", "banknote", "calendar", "chart"];
 
@@ -33,7 +34,7 @@ export function envelopeStyleSchema(otherNames: readonly string[]) {
       .max(ENVELOPE_NAME_MAX, `Máximo ${ENVELOPE_NAME_MAX} caracteres.`)
       .refine((name) => !taken.has(name.toLocaleLowerCase("es")), "Ya hay un sobre con ese nombre."),
     description: z.string().trim().max(ENVELOPE_DESCRIPTION_MAX, `Máximo ${ENVELOPE_DESCRIPTION_MAX} caracteres.`),
-    color: z.string().refine((color) => (ENVELOPE_PALETTE as readonly string[]).includes(color), "Elige un color."),
+    color: z.string().refine((color) => ENVELOPE_PALETTE.includes(color), "Elige un color."),
     icon: z.enum(ENVELOPE_ICON_OPTIONS as [EnvelopeIcon, ...EnvelopeIcon[]], { message: "Elige un icono." }),
   });
 }
@@ -46,7 +47,7 @@ export interface EnvelopeForm extends Omit<EnvelopeStyle, "budget"> {
 
 export function envelopeFormSchema(otherNames: readonly string[]) {
   return envelopeStyleSchema(otherNames)
-    .extend({ budgetPeriod: z.enum(["none", "week", "month"]), budgetAmount: z.string() })
+    .extend({ budgetPeriod: z.enum(["none", "week", "fortnight", "month"]), budgetAmount: z.string() })
     .superRefine((form, ctx) => {
       if (form.budgetPeriod === "none") return;
       const amount = parseAmountMinor(form.budgetAmount);
