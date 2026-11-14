@@ -57,6 +57,15 @@ export const normalizeEnvelopes = (envelopes: readonly Envelope[]): Envelope[] =
     return color === envelope.color ? envelope : { ...envelope, color };
   });
 
+/** Color del texto o icono encima de un color de sobre (azul marino en los claros, blanco en los demás). */
+export const inkFor = (hex: string): string => (envelopeColor(hex).ink === "dark" ? "#1a1f36" : "#ffffff");
+
+/** Fondo en degradado de un color de sobre (para muestras, iconos y tarjetas). */
+export const gradientFor = (hex: string): string => {
+  const color = envelopeColor(hex);
+  return `linear-gradient(135deg, ${color.hex} 0%, ${color.to} 100%)`;
+};
+
 /** Degradado y tinta de un color; uno fuera de la paleta degrada hacia sí mismo con texto claro. */
 export function envelopeColor(hex: string): EnvelopeColor {
   const color = normalizeEnvelopeColor(hex);

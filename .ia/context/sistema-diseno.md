@@ -24,11 +24,20 @@ En oklch, con dos juegos (`:root` y `.dark`). **Se usan por nombre, nunca por va
 |---|---|---|
 | Superficie | `background`, `card`, `popover` | Fondo de página, tarjeta, flotante |
 | Texto | `foreground`, `muted-foreground`, `*-foreground` | Principal y secundario |
-| Acento | `primary`, `secondary`, `accent`, `muted` | Acciones y realces |
+| Acento | `primary`, `secondary`, `accent`, `muted` | Acciones y realces. `primary` es **amarillo eléctrico**: solo de fondo (botón principal, FAB, selección) con `primary-foreground` (azul marino) encima. Nunca como texto ni línea fina sobre blanco: no se lee |
+| Enlace | `link` | Texto de enlace, barras de avance y realces finos (índigo eléctrico). En lugar de `text-primary` |
+| Marca | `bg-gradient-brand` (`--gradient-brand`) | Degradado arcoíris (índigo → violeta → rosa → naranja → amarillo): cinta del encabezado (`BrandRibbon`), marca activa del menú, nombre del usuario. Igual en ambos temas |
+| Cartera | `wallet`, `wallet-foreground`, `wallet-muted` | La cartera de Sobres (azul marino) |
 | Estado | `destructive`, `success`, `warning`, `info` (+ `*-foreground`) | Error y riesgo; éxito; aviso; información. Fondo suave: `bg-success/15` |
 | Trazo | `border`, `input`, `ring` | Bordes, campos, foco |
 | Nav | `sidebar`, `sidebar-*` | El menú lateral |
 | Datos | `chart-1` … `chart-5` | Series de gráficas |
+
+**Estilo (como Stripe):** superficies blancas, tinta azul marino, bordes finos
+`border` y sombra corta azulada (`shadow-card`). El color vivo se reserva para lo
+que importa: el amarillo de la acción principal, el índigo de los enlaces, el
+arcoíris de la marca y los colores de los sobres (`features/ledger/domain/palette.ts`:
+degradados con su tinta, `gradientFor`/`inkFor`; son datos, iguales en ambos temas).
 
 **Regla dura:** un color fijo (`bg-white`, `text-gray-500`, `bg-red-500`) se ve
 bien en claro y se rompe en oscuro. Excepciones válidas, y solo éstas:
@@ -43,7 +52,7 @@ bien en claro y se rompe en oscuro. Excepciones válidas, y solo éstas:
 Para revisar: `grep -rnE "(bg|text|border|ring|from|to|via)-(white|black|gray|slate|neutral|red|green|blue|orange|indigo|purple|pink)" src --include="*.tsx"`
 (fuera de `ui/`) solo debe dar velos y `NetworkBanner`.
 
-## Estructura de la ventana (tomada de la app de 209, con colores de Ahorroxa)
+## Estructura de la ventana (tomada de la app de 209, con el estilo de Stripe)
 
 - **Capas:** fondo cálido (`background`) → menú lateral tintado (`sidebar`, con blur)
   → tarjetas blancas sin borde (`bg-card shadow-card`) → flotantes (`shadow-float`).

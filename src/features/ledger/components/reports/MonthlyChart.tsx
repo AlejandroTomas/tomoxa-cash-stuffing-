@@ -6,8 +6,8 @@ import { formatMinor } from "../../domain/money";
 import { shortMonthLabel, type MonthTotals } from "../../domain/reports";
 
 const config = {
-  income: { label: "Ingresos", color: "var(--chart-2)" },
-  expense: { label: "Gastos", color: "var(--primary)" },
+  income: { label: "Ingresos", color: "var(--chart-1)" },
+  expense: { label: "Gastos", color: "var(--chart-3)" },
 } satisfies ChartConfig;
 
 const compact = new Intl.NumberFormat("es-MX", { notation: "compact", maximumFractionDigits: 1 });

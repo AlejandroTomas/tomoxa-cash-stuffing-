@@ -364,7 +364,7 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
           <span className="flex-1">
             Reserva para pagar <span className="font-medium">{item.card.name}</span> · debes <span className="font-medium tabular-nums">{formatMinor(Math.round(item.card.debt * 100))}</span>
           </span>
-          <Link href="/cuentas" className="font-medium text-primary underline-offset-2 hover:underline">
+          <Link href="/cuentas" className="font-medium text-link underline-offset-2 hover:underline">
             Ver tarjeta
           </Link>
         </div>
@@ -433,7 +433,7 @@ function EnvelopeDetail({ item, summary, budget, breakdownMinor, onEdit }: Envel
         )}
         <Link
           href={`/movimientos?sobre=${encodeURIComponent(item.id)}`}
-          className="self-start rounded-md text-sm font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="self-start rounded-md text-sm font-medium text-link underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           Ver todo el historial en Movimientos
         </Link>
@@ -462,12 +462,12 @@ function GoalBlock({ budget, onFund }: { budget: BudgetStatus; onFund: () => voi
         aria-valuenow={Math.round(ratio * 100)}
         className="h-1.5 overflow-hidden rounded-full bg-background"
       >
-        <div className={cn("h-full rounded-full", goal.tone === "over" ? "bg-destructive" : ratio >= 0.85 ? "bg-warning" : "bg-primary")} style={{ width: `${ratio * 100}%` }} />
+        <div className={cn("h-full rounded-full", goal.tone === "over" ? "bg-destructive" : ratio >= 0.85 ? "bg-warning" : "bg-link")} style={{ width: `${ratio * 100}%` }} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
         <span className={cn("tabular-nums", goal.tone === "over" ? "text-destructive" : "text-muted-foreground")}>{goal.text}</span>
         {budget.toFundMinor > 0 && (
-          <button type="button" onClick={onFund} className="font-medium text-primary underline-offset-2 hover:underline">
+          <button type="button" onClick={onFund} className="font-medium text-link underline-offset-2 hover:underline">
             Apartar {formatMinor(budget.toFundMinor)}
           </button>
         )}

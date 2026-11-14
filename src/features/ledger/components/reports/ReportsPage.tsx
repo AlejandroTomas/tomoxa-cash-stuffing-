@@ -301,7 +301,7 @@ function CalendarView({
                     selected === date ? "ring-2 ring-foreground" : "hover:ring-1 hover:ring-border",
                     date > today && "opacity-50",
                   )}
-                  style={{ backgroundColor: days[date] ? `color-mix(in oklch, var(--primary) ${Math.round(12 + (days[date].amountMinor / max) * 50)}%, transparent)` : "var(--fill)" }}
+                  style={{ backgroundColor: days[date] ? `color-mix(in oklch, var(--chart-3) ${Math.round(12 + (days[date].amountMinor / max) * 50)}%, transparent)` : "var(--fill)" }}
                 >
                   <span className={cn("text-xs font-medium", date === today && "rounded-full bg-foreground px-1.5 text-background")}>{Number(date.slice(8))}</span>
                   {days[date] && <span className="hidden text-[0.6875rem] font-semibold tabular-nums sm:block">{formatMinor(days[date].amountMinor).replace(/\.\d\d$/, "")}</span>}

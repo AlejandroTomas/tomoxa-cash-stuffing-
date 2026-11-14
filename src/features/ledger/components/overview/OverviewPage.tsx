@@ -185,12 +185,12 @@ export function OverviewPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Presupuestos</CardTitle>
-            <CardDescription>Este periodo</CardDescription>
+            <CardTitle>Metas de los sobres</CardTitle>
+            <CardDescription>Gastado contra la meta de este periodo</CardDescription>
           </CardHeader>
           <CardContent>
             {budgeted.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">Ponle presupuesto a un sobre desde Sobres → Editar.</p>
+              <p className="py-4 text-sm text-muted-foreground">Ponle una meta a un sobre desde Sobres → Editar sobre.</p>
             ) : (
               <ul className="flex flex-col gap-3.5">
                 {budgeted.map((envelope) => {

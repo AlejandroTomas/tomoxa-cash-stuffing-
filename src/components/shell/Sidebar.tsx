@@ -42,12 +42,12 @@ export function Sidebar({ sections, pathname, brand, footer, onNavigate }: Sideb
                         current && "bg-fill-selected font-semibold hover:bg-fill-selected",
                       )}
                     >
-                      {current && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" />}
+                      {current && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-gradient-brand" />}
                       <Icon className={cn("size-4 shrink-0 pointer-coarse:size-5", current ? "text-foreground" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden="true" />
                       <span className="flex-1 truncate">{label}</span>
                       {badge ? (
                         <span className="flex min-w-5 items-center justify-center gap-1 rounded-full bg-fill px-1.5 text-[0.6875rem] font-semibold tabular-nums" aria-label={`${badge} pendientes`}>
-                          <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-chart-3" />
                           {badge}
                         </span>
                       ) : null}

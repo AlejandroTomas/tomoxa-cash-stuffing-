@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { gradientFor, inkFor } from "@/features/ledger/domain/palette";
 import type { MoneyBreakdown } from "@/features/ledger/domain/balances";
 import { BUDGET_PERIOD_ADJECTIVES, BUDGET_PERIOD_LABELS, budgetGoal, type BudgetStatus } from "@/features/ledger/domain/budget";
 import type { EnvelopeActivity } from "../domain/document";
@@ -71,8 +72,8 @@ export function EnvelopeDetailCard({ item, envelopes, activity, budget, breakdow
           <div className="flex items-start gap-4">
             <span
               aria-hidden="true"
-              className="grid size-16 shrink-0 place-items-center rounded-2xl text-primary-foreground shadow-lg"
-              style={{ backgroundColor: item.color, boxShadow: `0 10px 24px -8px ${item.color}` }}
+              className="grid size-16 shrink-0 place-items-center rounded-2xl shadow-lg"
+              style={{ backgroundImage: gradientFor(item.color), color: inkFor(item.color), boxShadow: `0 10px 24px -8px ${item.color}` }}
             >
               <Icon className="size-8" strokeWidth={1.8} />
             </span>
@@ -254,14 +255,14 @@ function BudgetRow({ budget, busy, onFund }: { budget: BudgetStatus; busy: boole
         aria-valuenow={Math.min(budget.spentMinor, budget.amountMinor) / 100}
         className="mt-2 ml-7.5 h-1.5 overflow-hidden rounded-full bg-foreground/10"
       >
-        <div className={cn("h-full rounded-full transition-[width]", over ? "bg-destructive" : ratio >= 0.85 ? "bg-warning" : "bg-primary")} style={{ width: `${ratio * 100}%` }} />
+        <div className={cn("h-full rounded-full transition-[width]", over ? "bg-destructive" : ratio >= 0.85 ? "bg-warning" : "bg-link")} style={{ width: `${ratio * 100}%` }} />
       </div>
       <div className="mt-1.5 ml-7.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
         <span className={cn("tabular-nums", over ? "text-destructive" : "text-muted-foreground")}>
           {budgetGoal(budget).text} · {BUDGET_PERIOD_LABELS[budget.period]} hasta el {formatShortDate(budget.end).replace(/ \d{4}$/, "")}
         </span>
         {budget.toFundMinor > 0 && (
-          <button type="button" disabled={busy} onClick={() => onFund(budget.toFundMinor)} className="font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => onFund(budget.toFundMinor)} className="font-medium text-link underline-offset-2 hover:underline disabled:opacity-50">
             Apartar {pesos(budget.toFundMinor)}
           </button>
         )}

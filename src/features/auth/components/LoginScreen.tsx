@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { AhorroxaMark } from "@/components/brand/AhorroxaMark";
+import { BrandRibbon } from "@/components/brand/BrandRibbon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,7 +50,8 @@ export function LoginScreen() {
   };
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-background px-4 py-10">
+    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background px-4 py-10">
+      <BrandRibbon className="inset-0 -z-10" />
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <AhorroxaMark className="size-14" />

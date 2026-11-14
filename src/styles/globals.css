@@ -5,25 +5,30 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Capas (estructura de ventana): fondo cálido → barra lateral tintada → tarjetas blancas → flotantes. */
-  --background: oklch(0.975 0.006 40);
-  --foreground: oklch(0.129 0.042 264.695);
+  /*
+   * Estilo Stripe: superficies blancas, tinta azul marino, bordes finos y color
+   * eléctrico solo donde importa (marca amarilla, enlaces índigo, degradado arcoíris).
+   */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.255 0.065 252);
   --radius: 0.625rem;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.255 0.065 252);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  /* Marca: coral de Ahorroxa. */
-  --primary: oklch(0.7 0.15 23);
-  --primary-foreground: oklch(0.99 0.005 30);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  /* Secundario legible (≥ 4.5:1 sobre blanco y sobre el fondo cálido). */
-  --muted-foreground: oklch(0.5 0.035 257);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.255 0.065 252);
+  /* Marca: amarillo eléctrico (botón principal, FAB, selección). Texto encima: azul marino. */
+  --primary: oklch(0.93 0.165 103);
+  --primary-foreground: oklch(0.255 0.065 252);
+  --secondary: oklch(0.98 0.006 250);
+  --secondary-foreground: oklch(0.255 0.065 252);
+  --muted: oklch(0.98 0.006 250);
+  /* Secundario legible (≥ 4.5:1 sobre blanco). */
+  --muted-foreground: oklch(0.47 0.035 252);
+  --accent: oklch(0.965 0.01 250);
+  --accent-foreground: oklch(0.255 0.065 252);
   --destructive: oklch(0.577 0.245 27.325);
+  /* Enlaces, barras de avance y foco: índigo eléctrico (el amarillo no se lee como texto sobre blanco). */
+  --link: oklch(0.55 0.23 280);
   /* Estados (iconos de aviso, confirmaciones): texto sobre ellos = *-foreground. */
   --success: oklch(0.6 0.15 152);
   --success-foreground: oklch(0.99 0.01 152);
@@ -31,35 +36,38 @@
   --warning-foreground: oklch(0.99 0.01 55);
   --info: oklch(0.6 0.15 245);
   --info-foreground: oklch(0.99 0.01 245);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.952 0.01 40);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --border: oklch(0.93 0.01 250);
+  --input: oklch(0.91 0.012 250);
+  --ring: oklch(0.58 0.22 280);
+  /* Gráficas: el arcoíris eléctrico (índigo, turquesa, rosa, naranja, amarillo). */
+  --chart-1: oklch(0.58 0.23 280);
+  --chart-2: oklch(0.7 0.13 205);
+  --chart-3: oklch(0.65 0.23 5);
+  --chart-4: oklch(0.72 0.18 48);
+  --chart-5: oklch(0.85 0.16 90);
+  --sidebar: oklch(0.98 0.006 250);
+  --sidebar-foreground: oklch(0.255 0.065 252);
+  --sidebar-primary: oklch(0.255 0.065 252);
+  --sidebar-primary-foreground: oklch(0.99 0.003 250);
+  --sidebar-accent: oklch(0.955 0.01 250);
+  --sidebar-accent-foreground: oklch(0.255 0.065 252);
+  --sidebar-border: oklch(0.93 0.01 250);
+  --sidebar-ring: oklch(0.58 0.22 280);
 
   /* Rellenos sin borde (buscador, campos, chips, segmented) y divisores con sangría. */
-  --fill: oklch(0.3 0.03 30 / 6%);
-  --fill-strong: oklch(0.3 0.03 30 / 10%);
-  --fill-selected: oklch(0.3 0.03 30 / 8%);
-  /* Cartera de la sección Sobres: tinta azul marino (como Stripe) para que resalten los colores vivos. */
-  --wallet: oklch(0.24 0.045 268);
-  --wallet-foreground: oklch(0.97 0.01 268);
-  --wallet-muted: oklch(0.72 0.04 268);
-  --divider: oklch(0.3 0.03 30 / 9%);
-  /* Sombras: las tarjetas se separan del fondo por sombra, no por línea. */
-  --elevation-card: 0 1px 2px oklch(0.3 0.03 30 / 6%), 0 4px 12px oklch(0.3 0.03 30 / 4%);
-  --elevation-float: 0 12px 26px oklch(0.3 0.03 30 / 10%), 0 40px 48px oklch(0.3 0.03 30 / 8%);
+  --fill: oklch(0.4 0.05 255 / 5%);
+  --fill-strong: oklch(0.4 0.05 255 / 9%);
+  --fill-selected: oklch(0.4 0.05 255 / 7%);
+  /* Cartera de la sección Sobres: el azul marino de la tinta, para que resalten los colores vivos. */
+  --wallet: oklch(0.255 0.065 252);
+  --wallet-foreground: oklch(0.97 0.01 250);
+  --wallet-muted: oklch(0.74 0.04 255);
+  --divider: oklch(0.4 0.05 255 / 9%);
+  /* Sombras de Stripe: un filo casi invisible y una sombra azulada corta. */
+  --elevation-card: 0 0 0 1px oklch(0.4 0.05 255 / 6%), 0 2px 5px -1px oklch(0.35 0.08 270 / 10%), 0 1px 3px -1px oklch(0 0 0 / 8%);
+  --elevation-float: 0 0 0 1px oklch(0.4 0.05 255 / 5%), 0 13px 27px -5px oklch(0.35 0.08 270 / 20%), 0 8px 16px -8px oklch(0 0 0 / 22%);
+  /* Degradado de marca: arcoíris cálido y eléctrico (igual en ambos temas). */
+  --gradient-brand: linear-gradient(100deg, #635bff 0%, #a960ee 22%, #ff5996 48%, #ff8a3d 74%, #ffcb57 100%);
 
   /* State colors (oklch) */
   --sileo-state-success: oklch(0.723 0.219 142.136);
@@ -115,6 +123,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-link: var(--link);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -152,21 +161,23 @@ body {
 }
 
 .dark {
-  --background: oklch(0.145 0.035 265);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.2 0.04 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.72 0.14 23);
-  --primary-foreground: oklch(0.99 0.005 30);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
+  /* Noche de Stripe: azul marino profundo; los colores eléctricos se quedan igual. */
+  --background: oklch(0.18 0.045 258);
+  --foreground: oklch(0.97 0.008 250);
+  --card: oklch(0.225 0.05 258);
+  --card-foreground: oklch(0.97 0.008 250);
+  --popover: oklch(0.24 0.05 258);
+  --popover-foreground: oklch(0.97 0.008 250);
+  --primary: oklch(0.92 0.165 103);
+  --primary-foreground: oklch(0.255 0.065 252);
+  --secondary: oklch(0.28 0.05 258);
+  --secondary-foreground: oklch(0.97 0.008 250);
+  --muted: oklch(0.28 0.05 258);
+  --muted-foreground: oklch(0.75 0.03 252);
+  --accent: oklch(0.28 0.05 258);
+  --accent-foreground: oklch(0.97 0.008 250);
   --destructive: oklch(0.704 0.191 22.216);
+  --link: oklch(0.74 0.15 280);
   --success: oklch(0.72 0.15 152);
   --success-foreground: oklch(0.2 0.04 152);
   --warning: oklch(0.78 0.15 65);
@@ -175,29 +186,29 @@ body {
   --info-foreground: oklch(0.2 0.04 245);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.11 0.025 264);
-  --sidebar-foreground: oklch(0.92 0.01 248);
-  --sidebar-primary: oklch(0.55 0.2 264);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.22 0.04 265);
-  --sidebar-accent-foreground: oklch(0.92 0.01 248);
+  --ring: oklch(0.7 0.17 280);
+  --chart-1: oklch(0.68 0.19 280);
+  --chart-2: oklch(0.76 0.12 205);
+  --chart-3: oklch(0.7 0.2 5);
+  --chart-4: oklch(0.76 0.16 48);
+  --chart-5: oklch(0.86 0.15 90);
+  --sidebar: oklch(0.155 0.04 258);
+  --sidebar-foreground: oklch(0.93 0.01 250);
+  --sidebar-primary: oklch(0.7 0.17 280);
+  --sidebar-primary-foreground: oklch(0.99 0.003 250);
+  --sidebar-accent: oklch(0.24 0.05 258);
+  --sidebar-accent-foreground: oklch(0.93 0.01 250);
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --sidebar-ring: oklch(0.7 0.17 280);
   --fill: oklch(1 0 0 / 7%);
   --fill-strong: oklch(1 0 0 / 11%);
   --fill-selected: oklch(1 0 0 / 10%);
-  --wallet: oklch(0.3 0.05 268);
-  --wallet-foreground: oklch(0.97 0.01 268);
-  --wallet-muted: oklch(0.75 0.04 268);
+  --wallet: oklch(0.3 0.06 258);
+  --wallet-foreground: oklch(0.97 0.01 250);
+  --wallet-muted: oklch(0.76 0.04 255);
   --divider: oklch(1 0 0 / 8%);
-  --elevation-card: 0 1px 2px oklch(0 0 0 / 30%), 0 4px 14px oklch(0 0 0 / 22%);
-  --elevation-float: 0 12px 26px oklch(0 0 0 / 35%), 0 40px 48px oklch(0 0 0 / 30%);
+  --elevation-card: 0 0 0 1px oklch(1 0 0 / 6%), 0 2px 6px oklch(0 0 0 / 30%), 0 8px 18px -6px oklch(0 0 0 / 30%);
+  --elevation-float: 0 0 0 1px oklch(1 0 0 / 7%), 0 13px 27px -5px oklch(0 0 0 / 45%), 0 8px 16px -8px oklch(0 0 0 / 40%);
 }
 
 @layer base {
@@ -296,4 +307,9 @@ body {
   display: inline-flex;
   animation: network-icon-pop-kf 0.35s cubic-bezier(0.34, 1.5, 0.64, 1) 0.05s
     both;
+}
+
+/* Degradado arcoíris de la marca (fondos, barras, texto con bg-clip-text). */
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
 }

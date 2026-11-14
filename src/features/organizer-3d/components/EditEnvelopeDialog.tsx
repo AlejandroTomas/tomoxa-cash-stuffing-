@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/responsive-dialog";
 import { cn } from "@/lib/utils";
 import { BUDGET_PERIOD_LABELS } from "@/features/ledger/domain/budget";
+import { envelopeColor, gradientFor, inkFor } from "@/features/ledger/domain/palette";
 import { filteredField, sanitizeAmountText } from "@/utils/numericInput";
 import {
   ENVELOPE_DESCRIPTION_MAX,
@@ -197,12 +198,12 @@ function EditEnvelopeForm({
               type="button"
               role="radio"
               aria-checked={color === swatch}
-              aria-label={`Color ${swatch}`}
+              aria-label={`Color ${envelopeColor(swatch).name || swatch}`}
               onClick={() => setValue("color", swatch, { shouldValidate: true })}
               className="grid size-9 place-items-center rounded-full border-2 border-transparent outline-none transition-transform hover:scale-110 focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-checked:border-foreground/70"
-              style={{ backgroundColor: swatch }}
+              style={{ backgroundImage: gradientFor(swatch), color: inkFor(swatch) }}
             >
-              {color === swatch && <Check className="size-4 text-primary-foreground" aria-hidden="true" />}
+              {color === swatch && <Check className="size-4" aria-hidden="true" />}
             </button>
           ))}
         </div>
@@ -223,7 +224,7 @@ function EditEnvelopeForm({
                 onClick={() => setValue("icon", option, { shouldValidate: true })}
                 className={cn(
                   "grid aspect-square place-items-center rounded-xl border border-border text-foreground/70 outline-none transition-colors",
-                  "hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:text-foreground",
+                  "hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:border-foreground aria-checked:bg-primary/40 aria-checked:text-foreground",
                 )}
               >
                 <OptionIcon className="size-5" aria-hidden="true" />

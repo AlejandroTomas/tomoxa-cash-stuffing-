@@ -29,9 +29,9 @@ export function UserMenu({ user }: { user: SessionUser | null }) {
     <DropdownMenu>
       <DropdownMenuTrigger className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm outline-none hover:bg-fill focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="Tu cuenta">
         <span className="hidden md:inline">
-          Hola, <span className="font-semibold text-primary">{user?.name ?? ""}</span>
+          Hola, <span className="bg-gradient-brand bg-clip-text font-semibold text-transparent">{user?.name ?? ""}</span>
         </span>
-        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-foreground">
+        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-foreground">
           {user ? initials(user.name) : ""}
         </span>
       </DropdownMenuTrigger>

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, Search } from "lucide-react";
+import { BrandRibbon } from "@/components/brand/BrandRibbon";
 import { Button } from "@/components/ui/button";
 import { useIsClient } from "@/hooks/useIsClient";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -75,7 +76,9 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
           <div className="ml-auto flex items-center gap-1 sm:gap-2">{topbarEnd}</div>
         </header>
 
-        <main id="contenido" className="relative flex-1 overflow-x-hidden overflow-y-auto overscroll-contain print:overflow-visible">
+        <main id="contenido" className="relative isolate flex-1 overflow-x-hidden overflow-y-auto overscroll-contain print:overflow-visible">
+          {/* La cinta arcoíris asoma detrás del encabezado de cada página (las tarjetas blancas la tapan). */}
+          <BrandRibbon className="inset-x-0 top-0 -z-10 h-80 print:hidden" />
           {children}
         </main>
       </div>

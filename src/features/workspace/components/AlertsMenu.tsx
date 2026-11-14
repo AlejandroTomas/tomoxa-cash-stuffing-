@@ -16,7 +16,7 @@ export function AlertsMenu({ alerts }: { alerts: readonly LedgerAlert[] }) {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative rounded-lg" aria-label={alerts.length ? `Avisos: ${alerts.length} pendientes` : "Avisos"}>
           <Bell className="size-5" strokeWidth={1.75} />
-          {alerts.length > 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-card" />}
+          {alerts.length > 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-chart-3 ring-2 ring-card" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(92vw,360px)] rounded-2xl p-0 shadow-float">

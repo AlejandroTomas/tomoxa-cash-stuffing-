@@ -11,6 +11,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { gradientFor, inkFor } from "@/features/ledger/domain/palette";
 import { KIND_LABELS, signOf, type EnvelopeDocument } from "../domain/document";
 import { describeFilter, EMPTY_FILTER, quickFilters, weekStartOf, type DateFilter, type DocumentFilter } from "../domain/documentFilter";
 import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
@@ -92,7 +93,7 @@ export function DocumentsPanel({ item, stage, busy, documents, visible, document
   return (
     <section aria-label={`Documentos de ${item.name}`} className="flex flex-col gap-4">
       <header className="flex items-center gap-3">
-        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl text-primary-foreground" style={{ backgroundColor: item.color }}>
+        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ backgroundImage: gradientFor(item.color), color: inkFor(item.color) }}>
           <Icon className="size-5.5" strokeWidth={1.8} />
         </span>
         <div className="min-w-0 flex-1">
@@ -183,7 +184,7 @@ export function DocumentsPanel({ item, stage, busy, documents, visible, document
                     setDate(mode === "week" ? { type: "week", weekStart: weekStartOf(date) } : { type: "date", date: toLocalIsoDate(date) });
                   }}
                   modifiers={{ withDocuments: documentDays }}
-                  modifiersClassNames={{ withDocuments: "font-semibold underline decoration-primary decoration-2 underline-offset-4" }}
+                  modifiersClassNames={{ withDocuments: "font-semibold underline decoration-link decoration-2 underline-offset-4" }}
                 />
               </PopoverContent>
             </Popover>

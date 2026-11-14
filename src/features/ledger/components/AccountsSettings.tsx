@@ -83,7 +83,7 @@ export function AccountsSettings() {
           );
         })}
         {editing === "new" && (
-          <li className="rounded-2xl border border-primary/30 bg-card/80 px-4 py-3 text-sm">
+          <li className="rounded-2xl border border-link/30 bg-card/80 px-4 py-3 text-sm">
             <AccountEditor onDone={() => setEditing(null)} />
           </li>
         )}
