@@ -106,6 +106,16 @@ describe("ledgerService", () => {
     expect((await service.load()).accounts.find((a) => a.id === "visa")?.card?.cutoffDay).toBe(31);
   });
 
+  it("renombrar la tarjeta de ejemplo también renombra su reserva \"Tarjeta\"", async () => {
+    const { service } = setup();
+    await service.start("empty");
+    const renamed = await service.saveAccount({ id: "visa", name: "Banamex oro", kind: "credit", cutoffDay: 9, paymentDays: 20 });
+    expect(renamed.envelope).toMatchObject({ id: "card", name: "Banamex oro" });
+    // Un nombre que puso el usuario se respeta.
+    await service.saveEnvelope({ ...renamed.envelope!, name: "Pagos oro" });
+    expect((await service.saveAccount({ id: "visa", name: "Oro", kind: "credit", cutoffDay: 9, paymentDays: 20 })).envelope).toBeNull();
+  });
+
   it("agrega varias cuentas de débito y tarjetas, cada tarjeta con su sobre de reserva", async () => {
     const { service } = setup();
     await service.start("empty");

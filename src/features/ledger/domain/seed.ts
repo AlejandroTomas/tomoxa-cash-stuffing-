@@ -9,6 +9,9 @@ import type { MovementDraft } from "./validation";
  * `checkMovement` (lo prueba un test).
  */
 
+/** Nombre del sobre de reserva de la tarjeta de ejemplo (la que trae todo libro al empezar). */
+export const SEED_RESERVE_NAME = "Tarjeta";
+
 export const SEED_ACCOUNTS: Account[] = [
   { id: "debit", name: "Débito", kind: "debit", archived: false },
   { id: "cash", name: "Efectivo", kind: "cash", archived: false },
@@ -17,7 +20,7 @@ export const SEED_ACCOUNTS: Account[] = [
 
 export const SEED_ENVELOPES: Envelope[] = [
   { id: "available", name: "Disponible", description: "Dinero sin asignar, listo para repartir", color: "#2f6bff", icon: "wallet", order: 0, archived: false },
-  { id: "card", name: "Tarjeta", description: "Dinero apartado para tu tarjeta de crédito", color: "#f03e6e", icon: "card", order: 1, archived: false },
+  { id: "card", name: SEED_RESERVE_NAME, description: "Dinero apartado para tu tarjeta de crédito", color: "#f03e6e", icon: "card", order: 1, archived: false },
   { id: "savings", name: "Ahorro", description: "Tu meta de ahorro del mes", color: "#0e9f6e", icon: "piggy", order: 2, archived: false },
   { id: "cash", name: "Efectivo", description: "Billetes para gastos del día a día", color: "#ffb21e", icon: "banknote", order: 3, archived: false, budget: { amountMinor: 95000, period: "week" } },
   { id: "week", name: "Semana", description: "Presupuesto de gastos de esta semana", color: "#635bff", icon: "calendar", order: 4, archived: false, budget: { amountMinor: 120000, period: "week" } },

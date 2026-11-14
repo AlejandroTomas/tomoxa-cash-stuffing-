@@ -4,7 +4,7 @@ import { CARD_RESERVE_COLORS, checkAccount, checkArchiveAccount, reserveEnvelope
 import { checkSettings } from "../domain/cards";
 import { checkArchive, checkEnvelope } from "../domain/envelopes";
 import { normalizeEnvelopes } from "../domain/palette";
-import { normalizeSettings, startingData, type StartMode } from "../domain/seed";
+import { normalizeSettings, SEED_RESERVE_NAME, startingData, type StartMode } from "../domain/seed";
 import { advanceDate, scheduleDraft } from "../domain/schedules";
 import type { Account, Envelope, LedgerSettings, Movement, ScheduledPayment } from "../domain/types";
 import { checkMovement, type MovementDraft } from "../domain/validation";
@@ -228,7 +228,10 @@ export function createLedgerService({ repository, now, newId, actor }: ServiceDe
         const saved: Account = { ...existing, name, ...(existing.card ? { card: { ...existing.card, ...card } } : {}) };
         const reserve = existing.card ? data.envelopes.find((envelope) => envelope.id === existing.card?.reserveEnvelopeId) : undefined;
         const others = data.envelopes.filter((envelope) => envelope.id !== reserve?.id);
-        const renamed = reserve && name !== existing.name && reserve.name === reserveEnvelopeName(existing.name, others) ? reserveEnvelopeName(name, others) : null;
+        // La reserva sigue a la tarjeta si conserva el nombre que le dio la app: el de la tarjeta, o
+        // "Tarjeta" en la de ejemplo (que se llama "Tarjeta de crédito"). Uno que le puso el usuario se respeta.
+        const named = reserve && (reserve.name === reserveEnvelopeName(existing.name, others) || reserve.name === SEED_RESERVE_NAME);
+        const renamed = named && name !== existing.name ? reserveEnvelopeName(name, others) : null;
         const envelope = reserve && renamed ? { ...reserve, name: renamed } : null;
         await repository.putAccountWithEnvelope(saved, envelope);
         return { account: saved, envelope };
