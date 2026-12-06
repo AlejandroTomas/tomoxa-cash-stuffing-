@@ -81,7 +81,9 @@ function CredenzaContent({
   // que el área de scroll encoja sobre el teclado y el input enfocado quede visible.
   return (
     <DrawerContent {...props}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
+      {/* `data-vaul-no-drag`: deslizar dentro del formulario solo hace scroll; la hoja
+          se cierra con la manija, tocando afuera o con Esc (así no se pierde lo escrito). */}
+      <div data-vaul-no-drag className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4">
         {children}
       </div>
     </DrawerContent>

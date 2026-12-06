@@ -23,23 +23,37 @@ interface BottomNavProps {
   pathname: string;
 }
 
-/** Al escribir en la página el teclado ocupa la pantalla: la barra se esconde (como en Android). */
+/**
+ * Al escribir en la página el teclado ocupa la pantalla: la barra se esconde
+ * (como en Android). Los campos de una hoja o diálogo no cuentan (la hoja ya
+ * tapa la barra). Se decide mirando qué tiene el foco DESPUÉS de cada cambio:
+ * si un campo enfocado desaparece (se cerró la hoja) el navegador no avisa que
+ * lo dejaste, y la barra se quedaba escondida.
+ */
 function useTyping(): boolean {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    const isField = (el: EventTarget | null) =>
+    const isPageField = (el: Element | null) =>
       el instanceof HTMLElement &&
+      !el.closest('[role="dialog"], [data-slot="drawer-content"]') &&
       (el.isContentEditable ||
         el instanceof HTMLTextAreaElement ||
         el instanceof HTMLSelectElement ||
         (el instanceof HTMLInputElement && !["checkbox", "radio", "range", "color", "file", "button", "submit", "reset"].includes(el.type)));
-    const onIn = (event: FocusEvent) => setTyping(isField(event.target));
-    const onOut = () => setTyping(false);
-    document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
+    let frame = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setTyping(isPageField(document.activeElement)));
+    };
+    const events = ["focusin", "focusout", "pointerdown", "visibilitychange"] as const;
+    for (const name of events) document.addEventListener(name, sync);
+    // Una hoja que se cierra quita el campo del DOM sin `focusout`: se revisa al cambiar el DOM de las hojas.
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true });
     return () => {
-      document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
+      cancelAnimationFrame(frame);
+      for (const name of events) document.removeEventListener(name, sync);
+      observer.disconnect();
     };
   }, []);
   return typing;

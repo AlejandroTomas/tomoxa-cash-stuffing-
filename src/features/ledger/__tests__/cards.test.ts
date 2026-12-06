@@ -23,6 +23,14 @@ describe("cortes", () => {
     expect(cardStatement(visa, movements, balances.reversed, "2026-12-06")).toMatchObject({ amount: 0 });
     expect(paymentDueSoon({ cutoff: "", due: "", amount: 100, daysLeft: 3 })).toBe(true);
   });
+
+  it("cuadrar la deuda también mueve el estado de cuenta", () => {
+    const adjust = (direction: "up" | "down", date: string, amountMinor: number): Movement => ({ id: `adj-${direction}-${date}`, kind: "adjustment", date, createdAt: `${date}T12:00:00.000Z`, concept: "Ajuste de conteo", amountMinor, accountId: "visa", direction });
+    // Debías $50 más desde antes del corte del 15 nov: se suma a lo que había que pagar.
+    expect(cardStatement(visa, [...movements, adjust("up", "2026-11-10", 50_00)], balances.reversed, "2026-11-20")).toMatchObject({ amount: 269_00 });
+    // Debías $100 menos: baja como si fuera un pago.
+    expect(cardStatement(visa, [...movements, adjust("down", "2026-11-18", 100_00)], balances.reversed, "2026-11-20")).toMatchObject({ amount: 119_00 });
+  });
 });
 
 describe("meses sin intereses", () => {

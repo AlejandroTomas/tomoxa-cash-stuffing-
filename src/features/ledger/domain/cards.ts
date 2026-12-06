@@ -43,6 +43,7 @@ export const paymentDueSoon = (statement: CardStatement) => statement.amount > 0
 /**
  * Estado de cuenta del último corte. Los movimientos cancelados no cuentan; los
  * pagos cuentan hasta hoy (los anteriores al corte ya bajaron la deuda del corte).
+ * Los ajustes de cuadrar también: hacia abajo como pago, hacia arriba como cargo.
  * De una compra a meses solo cuentan las mensualidades cobradas hasta el corte.
  */
 export function cardStatement(account: Account & { card: CardSettings }, movements: readonly Movement[], reversed: Readonly<Record<string, string>>, today: string): CardStatement {
@@ -55,6 +56,11 @@ export function cardStatement(account: Account & { card: CardSettings }, movemen
     if (movement.kind === "expense" && movement.accountId === account.id && isInstallmentPurchase(movement)) charges += billedThrough(movement, account.card.cutoffDay, cutoff);
     else if (movement.kind === "expense" && movement.accountId === account.id && movement.date <= cutoff) charges += movement.amountMinor;
     if (movement.kind === "cardPayment" && movement.toAccountId === account.id && movement.date <= today) payments += movement.amountMinor;
+    // Cuadrar: debías más cuenta como cargo del corte; debías menos, como un pago.
+    if (movement.kind === "adjustment" && movement.accountId === account.id) {
+      if (movement.direction === "down" && movement.date <= today) payments += movement.amountMinor;
+      else if (movement.direction === "up" && movement.date <= cutoff) charges += movement.amountMinor;
+    }
   }
   return { cutoff, due, amount: Math.max(0, charges - payments), daysLeft: differenceInCalendarDays(parseLocalDate(due), parseLocalDate(today)) };
 }

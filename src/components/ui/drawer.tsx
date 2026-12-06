@@ -68,6 +68,20 @@ const isTextField = (el: EventTarget | null): el is HTMLElement =>
     (el instanceof HTMLInputElement &&
       !["checkbox", "radio", "range", "color", "file", "button", "submit", "reset"].includes(el.type)));
 
+/** Desplaza lo mínimo el área con scroll de la hoja para que se vea `field`. */
+function revealInSheet(field: HTMLElement) {
+  let area = field.parentElement;
+  while (area && area.getAttribute("data-slot") !== "drawer-content" && !(area.scrollHeight > area.clientHeight && /auto|scroll/.test(getComputedStyle(area).overflowY))) {
+    area = area.parentElement;
+  }
+  if (!area || area.getAttribute("data-slot") === "drawer-content") return;
+  const box = area.getBoundingClientRect();
+  const rect = field.getBoundingClientRect();
+  const margin = 16;
+  if (rect.bottom > box.bottom - margin) area.scrollTop += rect.bottom - box.bottom + margin;
+  else if (rect.top < box.top + margin) area.scrollTop -= box.top + margin - rect.top;
+}
+
 function DrawerTrigger({
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Trigger>) {
@@ -130,11 +144,13 @@ function DrawerContent({
         }
         onFocus={(e) => {
           onFocus?.(e);
-          // El campo enfocado, a la vista DENTRO de la hoja (que ahora se
-          // encoge): sin esto podía quedar debajo del borde, tras el teclado.
+          // El campo enfocado, a la vista DENTRO de la hoja (que se encoge con el
+          // teclado). Solo se mueve el área con scroll de la hoja, comparando
+          // posiciones contra ella: `scrollIntoView` también movía la página y,
+          // si la hoja aún venía subiendo (transform), la mandaba hasta abajo.
           const field = e.target;
           if (!isTextField(field)) return;
-          window.setTimeout(() => field.scrollIntoView({ block: "nearest" }), 300);
+          window.setTimeout(() => revealInSheet(field), 300);
         }}
         {...props}
       >

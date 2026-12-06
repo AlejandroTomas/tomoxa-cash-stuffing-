@@ -72,7 +72,18 @@ const TITLES: Record<RecordKind, string> = {
 export function RecordMovementDialog({ open, onOpenChange, ...props }: RecordMovementDialogProps) {
   return (
     <Credenza open={open} onOpenChange={onOpenChange}>
-      <CredenzaContent className="sm:max-w-lg lg:right-[3%] lg:left-auto lg:max-h-[92dvh] lg:translate-x-0 lg:overflow-y-auto">
+      <CredenzaContent
+        className="sm:max-w-lg lg:right-[3%] lg:left-auto lg:max-h-[92dvh] lg:translate-x-0 lg:overflow-y-auto"
+        // Al abrir, el foco va al monto (no al primer botón). En el iPhone el teclado ya
+        // lo abrió `primeKeyboard` en el toque; aquí solo pasa a este campo. Sin mover la
+        // página: la hoja todavía viene subiendo.
+        onOpenAutoFocus={(event) => {
+          const amount = document.getElementById("record-amount");
+          if (!amount) return;
+          event.preventDefault();
+          amount.focus({ preventScroll: true });
+        }}
+      >
         {/* Se vuelve a montar al abrir: arranca limpio con los valores por defecto. */}
         {open && <RecordMovementForm {...props} onClose={() => onOpenChange(false)} />}
       </CredenzaContent>
@@ -311,8 +322,6 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
           </span>
           <input
             id="record-amount"
-            // El monto es lo primero: la hoja abre con el teclado numérico listo.
-            autoFocus
             inputMode="decimal"
             autoComplete="off"
             placeholder="0"

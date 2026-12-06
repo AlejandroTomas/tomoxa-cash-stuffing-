@@ -18,6 +18,7 @@ import { StartDialog } from "@/features/ledger/components/shared/StartDialog";
 import { selectLedgerAlerts } from "@/features/ledger/selector";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
+import { primeKeyboard } from "@/utils/keyboard";
 import { AlertsMenu } from "./AlertsMenu";
 import { MOBILE_TABS, navigation } from "./navigation";
 import { UserMenu } from "./UserMenu";
@@ -44,6 +45,8 @@ export function Workspace({ children }: { children: ReactNode }) {
   const actions = useMemo<LedgerActions>(
     () => ({
       openRecord: (defaults = {}) => {
+        // iPhone: abre el teclado numérico en el mismo toque (la hoja lo pasa al monto).
+        primeKeyboard("decimal");
         setRecordDefaults(defaults);
         setRecordOpen(true);
       },
