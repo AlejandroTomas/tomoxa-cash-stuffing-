@@ -2,9 +2,12 @@
 
 const amountFormat = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** 180000 → "$ 1,800.00"; negativos: "−$ 100.00". */
+/**
+ * 180000 → "$ 1,800.00"; negativos: "−$ 100.00". El espacio después de "$" es
+ * de no separación (U+00A0): el "$" nunca queda solo al final de una línea.
+ */
 export function formatMinor(minor: number): string {
-  const text = `$ ${amountFormat.format(Math.abs(minor) / 100)}`;
+  const text = `$\u00a0${amountFormat.format(Math.abs(minor) / 100)}`;
   return minor < 0 ? `−${text}` : text;
 }
 

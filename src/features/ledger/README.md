@@ -108,6 +108,7 @@ domain/       types · balances (saldos, posiciones, reservas de tarjetas) · va
               cards (resumen, estado de cuenta, ajustes) · installments (MSI) · statement (cortes) ·
               accounts · categories (categorías y apartados) · movementForm · details · alerts · reminders ·
               schedules · subscriptions · reports · statementImport · exportCsv · palette · money · reconcile (cuadrar) ·
+              impact (qué cambió un movimiento: saldos antes → después → hoy y su tope) ·
               schemas (Zod) · backup (v2 + v1 migrado) · legacy (libro de sobres) · seed
 repositories/ ledger.repository (interfaz + memoria) · ledger.mongo (servidor) · ledger.api (HTTP) · legacyLocal (Dexie, solo lectura)
 services/     ledger.service (reglas) · ledger.server (por usuario, en fila) · ledgerRemote.service (cliente)

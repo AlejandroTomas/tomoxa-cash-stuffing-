@@ -34,8 +34,8 @@ describe("tope de una categoría", () => {
   });
 
   it("dice cuánto queda o cuánto te pasaste", () => {
-    expect(budgetPhrase({ remainingMinor: 450_00 }, formatMinor).text).toBe("Te quedan $ 450.00");
-    expect(budgetPhrase({ remainingMinor: -300_00 }, formatMinor)).toEqual({ tone: "over", text: "Te pasaste $ 300.00" });
+    expect(budgetPhrase({ remainingMinor: 450_00 }, formatMinor).text).toBe("Te quedan $\u00a0450.00");
+    expect(budgetPhrase({ remainingMinor: -300_00 }, formatMinor)).toEqual({ tone: "over", text: "Te pasaste $\u00a0300.00" });
     expect(budgetPhrase({ remainingMinor: 0 }, formatMinor).tone).toBe("near");
   });
 
