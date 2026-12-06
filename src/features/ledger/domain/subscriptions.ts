@@ -35,7 +35,7 @@ export interface RecurringSuggestion {
   count: number;
   lastDate: string;
   nextDate: string;
-  envelopeId: string;
+  categoryId: string;
   accountId: string;
   /** Monto fijo y periodo mensual o mayor: parece suscripción. */
   looksLikeSubscription: boolean;
@@ -100,7 +100,7 @@ export function detectRecurring(
       count: occurrences.length,
       lastDate: last.date,
       nextDate,
-      envelopeId: last.envelopeId ?? "",
+      categoryId: last.categoryId ?? "",
       accountId: last.accountId ?? "",
       looksLikeSubscription: !variable && period >= 28,
     });

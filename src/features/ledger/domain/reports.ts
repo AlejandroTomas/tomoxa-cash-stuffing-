@@ -5,7 +5,7 @@ import type { Movement } from "./types";
 /**
  * Reportes: en qué se va el dinero. Solo leen movimientos (los cancelados y las
  * cancelaciones no cuentan). Una compra a meses cuenta completa el día de la
- * compra: es lo que se gastó, aunque el sobre la pague por mensualidades.
+ * compra: es lo que se gastó, aunque se pague por mensualidades.
  */
 
 type Reversed = Readonly<Record<string, string>>;
@@ -66,44 +66,44 @@ export function monthlyTotals(movements: readonly Movement[], reversed: Reversed
   });
 }
 
-export interface EnvelopeSpending {
-  envelopeId: string;
+export interface CategoryTotal {
+  categoryId: string;
   amountMinor: number;
   count: number;
 }
 
-/** Gasto por sobre entre dos fechas (inclusive), del mayor al menor. */
-export function spendingByEnvelope(movements: readonly Movement[], reversed: Reversed, start: string, end: string): EnvelopeSpending[] {
-  const byEnvelope = new Map<string, EnvelopeSpending>();
+/** Gasto por categoría entre dos fechas (inclusive), del mayor al menor. */
+export function spendingByCategoryList(movements: readonly Movement[], reversed: Reversed, start: string, end: string): CategoryTotal[] {
+  const byCategory = new Map<string, CategoryTotal>();
   for (const movement of movements) {
-    if (!isSpending(movement, reversed) || movement.date < start || movement.date > end || !movement.envelopeId) continue;
-    const row = byEnvelope.get(movement.envelopeId) ?? { envelopeId: movement.envelopeId, amountMinor: 0, count: 0 };
+    if (!isSpending(movement, reversed) || movement.date < start || movement.date > end || !movement.categoryId) continue;
+    const row = byCategory.get(movement.categoryId) ?? { categoryId: movement.categoryId, amountMinor: 0, count: 0 };
     row.amountMinor += movement.amountMinor;
     row.count += 1;
-    byEnvelope.set(movement.envelopeId, row);
+    byCategory.set(movement.categoryId, row);
   }
-  return [...byEnvelope.values()].sort((a, b) => b.amountMinor - a.amountMinor);
+  return [...byCategory.values()].sort((a, b) => b.amountMinor - a.amountMinor);
 }
 
-export interface EnvelopeComparison {
-  envelopeId: string;
+export interface CategoryComparison {
+  categoryId: string;
   currentMinor: number;
   previousMinor: number;
   /** Variación contra el mes anterior (null si el anterior fue 0). */
   changeRatio: number | null;
 }
 
-/** Gasto de cada sobre este mes contra el mes anterior. */
-export function compareMonths(movements: readonly Movement[], reversed: Reversed, month: string): EnvelopeComparison[] {
+/** Gasto de cada categoría este mes contra el mes anterior. */
+export function compareMonths(movements: readonly Movement[], reversed: Reversed, month: string): CategoryComparison[] {
   const current = monthRange(month);
   const before = monthRange(previousMonth(month));
-  const now = new Map(spendingByEnvelope(movements, reversed, current.start, current.end).map((row) => [row.envelopeId, row.amountMinor]));
-  const then = new Map(spendingByEnvelope(movements, reversed, before.start, before.end).map((row) => [row.envelopeId, row.amountMinor]));
+  const now = new Map(spendingByCategoryList(movements, reversed, current.start, current.end).map((row) => [row.categoryId, row.amountMinor]));
+  const then = new Map(spendingByCategoryList(movements, reversed, before.start, before.end).map((row) => [row.categoryId, row.amountMinor]));
   return [...new Set([...now.keys(), ...then.keys()])]
-    .map((envelopeId) => {
-      const currentMinor = now.get(envelopeId) ?? 0;
-      const previousMinor = then.get(envelopeId) ?? 0;
-      return { envelopeId, currentMinor, previousMinor, changeRatio: previousMinor ? (currentMinor - previousMinor) / previousMinor : null };
+    .map((categoryId) => {
+      const currentMinor = now.get(categoryId) ?? 0;
+      const previousMinor = then.get(categoryId) ?? 0;
+      return { categoryId, currentMinor, previousMinor, changeRatio: previousMinor ? (currentMinor - previousMinor) / previousMinor : null };
     })
     .sort((a, b) => b.currentMinor - a.currentMinor);
 }

@@ -1,6 +1,6 @@
 import { permanentRedirect } from "next/navigation";
 
-/** El organizador ahora es la sección Sobres. */
+/** El organizador 3D ya no existe: el inicio es la semana. */
 export default function OrganizerPage() {
-  permanentRedirect("/sobres");
+  permanentRedirect("/");
 }

@@ -1,8 +1,9 @@
 import { createAsyncThunkWithErrorHandling } from "@/store/utils/createAsyncThunkWithErrorHandling";
-import type { LedgerBackup } from "../domain/backup";
-import type { StartMode } from "../domain/seed";
 import type { AccountInput } from "../domain/accounts";
-import type { Account, Envelope, LedgerSettings, Movement } from "../domain/types";
+import type { LedgerBackup } from "../domain/backup";
+import type { ReconcileInput } from "../domain/reconcile";
+import type { StartMode } from "../domain/seed";
+import type { Account, Category, LedgerSettings, Movement, Stash } from "../domain/types";
 import type { MovementDraft } from "../domain/validation";
 import type { LedgerData } from "../repositories/ledger.repository";
 import { ledgerRemoteService as service } from "../services/ledgerRemote.service";
@@ -21,10 +22,10 @@ export const exportLedger = createAsyncThunkWithErrorHandling<LedgerBackup>("led
 
 export const importLedger = createAsyncThunkWithErrorHandling<LedgerData, string>("ledger/import", (text) => service.importBackup(text));
 
-/** ¿Quedó un libro de la versión sin servidor en este navegador? (resumen o `null`). */
+/** ¿Quedó un libro de la primera versión en este navegador? (resumen o `null`). */
 export const findLocalLedger = createAsyncThunkWithErrorHandling<{ movements: number; envelopes: number } | null>("ledger/findLocal", () => service.localSummary(), { silent: true });
 
-/** Sube al servidor el libro que quedó en este navegador (versión sin servidor). */
+/** Sube al servidor el libro que quedó en este navegador (se migra allá). */
 export const uploadLocalLedger = createAsyncThunkWithErrorHandling<LedgerData, string>("ledger/uploadLocal", (at) => service.uploadLocal(at));
 
 /** Empieza (o vuelve a empezar) de cero o con los datos de ejemplo. */
@@ -39,21 +40,21 @@ export const recordSplitExpense = createAsyncThunkWithErrorHandling<Movement[], 
 export const importStatement = createAsyncThunkWithErrorHandling<Movement[], MovementDraft[]>("ledger/importStatement", (drafts) => service.recordMany(drafts));
 
 /** Devuelve las cancelaciones (varias si era un pago dividido). */
-export const cancelMovement = createAsyncThunkWithErrorHandling<Movement[], { movementId: string; date: string }>("ledger/cancel", ({ movementId, date }) =>
-  service.cancel(movementId, date),
+export const cancelMovement = createAsyncThunkWithErrorHandling<Movement[], { movementId: string; date: string }>("ledger/cancel", ({ movementId, date }) => service.cancel(movementId, date));
+
+export const saveCategory = createAsyncThunkWithErrorHandling<Category, Category>("ledger/saveCategory", (category) => service.saveCategory(category));
+
+export const setCategoryArchived = createAsyncThunkWithErrorHandling<Category, { categoryId: string; archived: boolean }>("ledger/setCategoryArchived", ({ categoryId, archived }) =>
+  service.setCategoryArchived(categoryId, archived),
 );
 
-export const saveEnvelope = createAsyncThunkWithErrorHandling<Envelope, Envelope>("ledger/saveEnvelope", (envelope) => service.saveEnvelope(envelope));
+export const saveStash = createAsyncThunkWithErrorHandling<Stash, Stash>("ledger/saveStash", (stash) => service.saveStash(stash));
 
-export const archiveEnvelope = createAsyncThunkWithErrorHandling<Envelope, string>("ledger/archiveEnvelope", (envelopeId) => service.archiveEnvelope(envelopeId));
+export const archiveStash = createAsyncThunkWithErrorHandling<Stash, string>("ledger/archiveStash", (stashId) => service.archiveStash(stashId));
 
-export const saveAccount = createAsyncThunkWithErrorHandling<{ account: Account; envelope: Envelope | null }, AccountInput>("ledger/saveAccount", (input) =>
-  service.saveAccount(input),
-);
+export const saveAccount = createAsyncThunkWithErrorHandling<Account, AccountInput>("ledger/saveAccount", (input) => service.saveAccount(input));
 
-export const archiveAccount = createAsyncThunkWithErrorHandling<{ account: Account; envelope: Envelope | null }, string>("ledger/archiveAccount", (accountId) =>
-  service.archiveAccount(accountId),
-);
+export const archiveAccount = createAsyncThunkWithErrorHandling<Account, string>("ledger/archiveAccount", (accountId) => service.archiveAccount(accountId));
 
 export const saveLedgerSettings = createAsyncThunkWithErrorHandling<LedgerSettings, LedgerSettings>("ledger/saveSettings", (settings) => service.saveSettings(settings));
 
@@ -62,6 +63,9 @@ export const confirmSchedule = createAsyncThunkWithErrorHandling<{ movement: Mov
   "ledger/confirmSchedule",
   ({ scheduleId, ...payment }) => service.confirmSchedule(scheduleId, payment),
 );
+
+/** Cuadrar con lo contado: libera apartados y ajusta cada cuenta (todo o nada). */
+export const reconcileLedger = createAsyncThunkWithErrorHandling<{ movements: Movement[]; settings: LedgerSettings }, ReconcileInput>("ledger/reconcile", (input) => service.reconcile(input));
 
 /** Omite esta vez un pago programado. */
 export const skipSchedule = createAsyncThunkWithErrorHandling<LedgerSettings, string>("ledger/skipSchedule", (scheduleId) => service.skipSchedule(scheduleId));

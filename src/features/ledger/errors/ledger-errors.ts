@@ -1,6 +1,6 @@
 import { ValidationError } from "@/core/errors";
 
-/** Un problema de reglas del libro (ver `domain/validation.ts` y `domain/envelopes.ts`). */
+/** Un problema de reglas del libro (ver `domain/validation.ts`, `domain/categories.ts` y `domain/accounts.ts`). */
 export interface RuleIssue {
   code: string;
   /** Campo del formulario, o "form" si es del formulario completo. */

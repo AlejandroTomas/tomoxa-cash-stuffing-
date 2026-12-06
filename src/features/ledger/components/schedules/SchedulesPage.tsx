@@ -15,13 +15,12 @@ import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
 import { cn } from "@/lib/utils";
 import { showDialog } from "@/utils/dialogService";
-import { UNASSIGNED_ENVELOPE_ID } from "../../domain/envelopes";
 import { formatMinor } from "../../domain/money";
 import { FREQUENCY_LABELS, monthlyCost, newSchedule, type ScheduleStatus } from "../../domain/schedules";
 import type { RecurringSuggestion } from "../../domain/subscriptions";
 import type { ScheduledPayment } from "../../domain/types";
 import { confirmSchedule, saveLedgerSettings, skipSchedule } from "../../ledgerSlice";
-import { selectAccounts, selectEnvelopes, selectLedgerSettings, selectRecurringSuggestions, selectScheduleStatuses } from "../../selector";
+import { selectAccounts, selectActiveCategories, selectCategories, selectLedgerSettings, selectRecurringSuggestions, selectScheduleStatuses } from "../../selector";
 import { formatDay } from "../format";
 import { IncomeSettings } from "../settings/IncomeSettings";
 import { ConfirmScheduleDialog } from "./ConfirmScheduleDialog";
@@ -45,12 +44,13 @@ export function SchedulesPage() {
   const today = useToday();
   const settings = useAppSelector(selectLedgerSettings);
   const accounts = useAppSelector(selectAccounts);
-  const envelopes = useAppSelector(selectEnvelopes);
+  const categories = useAppSelector(selectCategories);
+  const activeCategories = useAppSelector(selectActiveCategories);
   const statuses = useAppSelector((state) => selectScheduleStatuses(state, today));
   const suggestions = useAppSelector((state) => selectRecurringSuggestions(state, today));
   const [tab, setTab] = useState<Tab>("payments");
   const defaultAccount = accounts.find((account) => !account.archived && account.kind === "debit")?.id ?? "";
-  const blank = (defaults: Partial<ScheduledPayment> = {}) => ({ schedule: newSchedule(newId(), today, { accountId: defaultAccount, envelopeId: UNASSIGNED_ENVELOPE_ID, ...defaults }), isNew: true });
+  const blank = (defaults: Partial<ScheduledPayment> = {}) => ({ schedule: newSchedule(newId(), today, { accountId: defaultAccount, categoryId: activeCategories.find((category) => category.id === "cat-casa")?.id ?? activeCategories[0]?.id ?? "", ...defaults }), isNew: true });
   // /programados?nuevo=1 (desde la paleta ⌘K) llega con el formulario abierto.
   const [editing, setEditing] = useState<{ schedule: ScheduledPayment; isNew: boolean } | null>(() => (params.get("nuevo") === "1" ? blank() : null));
   const [confirming, setConfirming] = useState<ScheduledPayment | null>(null);
@@ -63,7 +63,7 @@ export function SchedulesPage() {
     if (params.get("nuevo") === "1") router.replace("/programados");
   }, [params, router]);
 
-  const name = (id: string) => accounts.find((account) => account.id === id)?.name ?? envelopes.find((envelope) => envelope.id === id)?.name ?? "—";
+  const name = (id: string) => accounts.find((account) => account.id === id)?.name ?? categories.find((category) => category.id === id)?.name ?? "—";
   const due = statuses.filter((status) => status.state === "due");
   const upcoming = statuses.filter((status) => status.state !== "due");
   const subscriptions = settings.scheduled.filter((schedule) => schedule.subscription);
@@ -119,9 +119,9 @@ export function SchedulesPage() {
   };
 
   const fromSuggestion = (suggestion: RecurringSuggestion) =>
-    startNew({ label: suggestion.label, amountMinor: suggestion.amountMinor, variable: suggestion.variable, frequency: suggestion.frequency, nextDate: suggestion.nextDate, envelopeId: suggestion.envelopeId, accountId: suggestion.accountId, subscription: suggestion.looksLikeSubscription });
+    startNew({ label: suggestion.label, amountMinor: suggestion.amountMinor, variable: suggestion.variable, frequency: suggestion.frequency, nextDate: suggestion.nextDate, categoryId: suggestion.categoryId, accountId: suggestion.accountId, subscription: suggestion.looksLikeSubscription });
 
-  const scheduleLine = (schedule: ScheduledPayment) => `${FREQUENCY_LABELS[schedule.frequency]} · ${name(schedule.accountId)} · ${name(schedule.envelopeId)}`;
+  const scheduleLine = (schedule: ScheduledPayment) => `${FREQUENCY_LABELS[schedule.frequency]} · ${name(schedule.accountId)} · ${name(schedule.categoryId)}`;
 
   return (
     <Page>

@@ -19,7 +19,7 @@ interface StatTileProps {
 
 const percent = new Intl.NumberFormat("es-MX", { style: "percent", maximumFractionDigits: 0 });
 
-/** Tile de métrica: nombre, cifra, variación con flecha y barra opcional. */
+/** Tile de métrica: nombre, cifra (Big Shoulders), variación con flecha y barra opcional. */
 export function StatTile({ label, value, hint, change, progress, tone = "default", primary, className }: StatTileProps) {
   const up = change && change.ratio > 0;
   const good = change && (change.ratio === 0 || up === change.upIsGood);
@@ -28,8 +28,8 @@ export function StatTile({ label, value, hint, change, progress, tone = "default
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p
         className={cn(
-          "font-semibold tracking-tight",
-          primary ? "text-3xl" : "text-xl",
+          "cifra",
+          primary ? "cifra-lg" : "",
           tone === "danger" && "text-destructive",
           tone === "warning" && "text-warning",
           tone === "success" && "text-success",

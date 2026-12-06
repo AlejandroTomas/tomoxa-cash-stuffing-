@@ -1,38 +1,54 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, Banknote, CreditCard, Landmark, Plus, ReceiptText, Split, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ChevronDown, Info, Plus, Split, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Credenza, CredenzaContent, CredenzaDescription, CredenzaFooter, CredenzaHeader, CredenzaTitle } from "@/components/ui/responsive-dialog";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/core/toast";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
+import { useToday } from "@/hooks/useToday";
 import { cn } from "@/lib/utils";
-import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
+import { parseLocalDate } from "@/utils/localDate";
 import { filteredField, sanitizeAmountText } from "@/utils/numericInput";
-import { ACCOUNT_KIND_LABELS } from "../domain/accounts";
-import type { Balances } from "../domain/balances";
+import { BUDGET_PERIOD_CURRENT } from "../domain/budget";
 import { incomesDueOn } from "../domain/cards";
 import { INSTALLMENT_OPTIONS, installmentAmount, installmentCutoffs } from "../domain/installments";
-import { UNASSIGNED_ENVELOPE_ID } from "../domain/envelopes";
 import { formatMinor, minorToInput, parseAmountMinor } from "../domain/money";
 import { draftFromForm, formFieldOf, movementFormSchema, RECORD_KINDS, type MovementForm, type RecordKind } from "../domain/movementForm";
 import type { Account, Movement } from "../domain/types";
 import { checkMovements } from "../domain/validation";
 import { recordMovement, recordSplitExpense } from "../ledgerSlice";
-import { selectAccounts, selectActiveEnvelopes, selectBalances, selectCardSummaries, selectEnvelopes, selectLedgerSettings, selectMovements } from "../selector";
+import {
+  selectAccountPositions,
+  selectAccounts,
+  selectActiveAccounts,
+  selectActiveCategories,
+  selectActiveStashes,
+  selectBalances,
+  selectBudgetStatuses,
+  selectCardSummaries,
+  selectCategories,
+  selectLedgerSettings,
+  selectMovements,
+  selectStashes,
+} from "../selector";
 import { dueText, formatDay } from "./format";
+import { ChoiceTiles, Pills, type Choice } from "./shared/ChoiceTiles";
+import { AccountBadge, CategoryBadge } from "./shared/visuals";
 
 export interface RecordDefaults {
   kind?: RecordKind;
-  envelopeId?: string;
-  /** Tarjeta a pagar (con "Pagar tarjeta"). */
+  categoryId?: string;
+  accountId?: string;
+  /** Tarjeta a pagar o cuenta destino. */
   toAccountId?: string;
+  stashId?: string;
+  amountMinor?: number;
 }
 
 interface RecordMovementDialogProps {
@@ -43,24 +59,26 @@ interface RecordMovementDialogProps {
   onRecorded?: (movement: Movement) => void;
 }
 
-/** Registrar un gasto, ingreso, pago de tarjeta o depósito/retiro. Se guarda en el dispositivo. */
+const TITLES: Record<RecordKind, string> = {
+  expense: "Registrar gasto",
+  income: "Registrar ingreso",
+  transfer: "Retiro o depósito",
+  cardPayment: "Pagar tarjeta",
+  setAside: "Apartar dinero",
+  release: "Sacar de un apartado",
+};
+
+/** Registrar un gasto, ingreso, retiro/depósito, pago de tarjeta o apartado. En el teléfono es una hoja inferior. */
 export function RecordMovementDialog({ open, onOpenChange, ...props }: RecordMovementDialogProps) {
   return (
     <Credenza open={open} onOpenChange={onOpenChange}>
-      <CredenzaContent className="sm:max-w-md lg:right-[3%] lg:left-auto lg:translate-x-0">
+      <CredenzaContent className="sm:max-w-lg lg:right-[3%] lg:left-auto lg:max-h-[92dvh] lg:translate-x-0 lg:overflow-y-auto">
         {/* Se vuelve a montar al abrir: arranca limpio con los valores por defecto. */}
         {open && <RecordMovementForm {...props} onClose={() => onOpenChange(false)} />}
       </CredenzaContent>
     </Credenza>
   );
 }
-
-const KIND_ORDER: Record<Account["kind"], number> = { debit: 0, cash: 1, credit: 2 };
-
-const chip = cn(
-  "h-8 rounded-full border border-border px-3 text-xs font-medium text-foreground/80 outline-none transition-colors",
-  "hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
-);
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   return message ? (
@@ -70,89 +88,40 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   ) : null;
 }
 
-/** Cuentas agrupadas por tipo: débito y efectivo con su saldo, tarjetas con lo que se debe. */
-function AccountSelect({ id, value, onChange, accounts, invalid, balances, label }: { id: string; value: string; onChange: (value: string) => void; accounts: readonly Account[]; invalid: boolean; balances: Balances; label?: string }) {
-  const groups = (["debit", "cash", "credit"] as const).map((kind) => ({ kind, items: accounts.filter((account) => account.kind === kind) })).filter((group) => group.items.length);
+function Hint({ tone = "info", children }: { tone?: "info" | "warning" | "danger"; children: ReactNode }) {
+  const Icon = tone === "info" ? Info : AlertTriangle;
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} aria-invalid={invalid} aria-label={label} className="h-11 w-full rounded-xl">
-        <SelectValue placeholder="Elige una cuenta" />
-      </SelectTrigger>
-      <SelectContent>
-        {groups.map((group) => (
-          <SelectGroup key={group.kind}>
-            {groups.length > 1 && <SelectLabel>{group.kind === "credit" ? "Tarjetas de crédito" : ACCOUNT_KIND_LABELS[group.kind]}</SelectLabel>}
-            {group.items.map((account) => (
-              <SelectItem key={account.id} value={account.id}>
-                {account.name}
-                {/* El saldo se ve en la lista; en el campo cerrado solo el nombre (si no, se corta). */}
-                <span className="ml-auto pl-3 text-xs text-muted-foreground tabular-nums in-data-[slot=select-value]:hidden">
-                  {account.kind === "credit" ? `debes ${formatMinor(balances.debt[account.id] ?? 0)}` : formatMinor(balances.accounts[account.id] ?? 0)}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-const PAY_ICONS: Record<Account["kind"], LucideIcon> = { debit: Landmark, cash: Banknote, credit: CreditCard };
-
-const tile = cn(
-  "flex min-w-0 items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-left outline-none transition-colors",
-  "hover:bg-fill focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:border-foreground aria-checked:bg-fill",
-);
-
-/** "¿Con qué pagaste?": una opción por cuenta (con su saldo o deuda) y "Varias" para dividir el pago. */
-function PayWithPicker({ accounts, value, split, balances, onPick, onSplit }: { accounts: readonly Account[]; value: string; split: boolean; balances: Balances; onPick: (id: string) => void; onSplit?: () => void }) {
-  return (
-    <div role="radiogroup" aria-labelledby="record-pay-with" className="grid grid-cols-2 gap-2">
-      {accounts.map((account) => {
-        const Icon = PAY_ICONS[account.kind];
-        return (
-          <button key={account.id} type="button" role="radio" aria-checked={!split && value === account.id} className={tile} onClick={() => onPick(account.id)}>
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-foreground">{account.name}</span>
-              <span className="block truncate text-xs text-muted-foreground tabular-nums">
-                {account.kind === "credit" ? `Debes ${formatMinor(balances.debt[account.id] ?? 0)}` : formatMinor(balances.accounts[account.id] ?? 0)}
-              </span>
-            </span>
-          </button>
-        );
-      })}
-      {onSplit && (
-        <button type="button" role="radio" aria-checked={split} className={tile} onClick={onSplit}>
-          <Split className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-medium text-foreground">Varias</span>
-            <span className="block truncate text-xs text-muted-foreground">Efectivo + tarjeta…</span>
-          </span>
-        </button>
-      )}
-    </div>
+    <p className={cn("flex items-start gap-1.5 text-xs leading-snug", tone === "danger" ? "text-destructive" : tone === "warning" ? "text-warning" : "text-muted-foreground")}>
+      <Icon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
   );
 }
 
 function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMovementDialogProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const dispatch = useAppDispatch();
+  const today = useToday();
   const accounts = useAppSelector(selectAccounts);
-  const allEnvelopes = useAppSelector(selectEnvelopes);
-  const envelopes = useAppSelector(selectActiveEnvelopes);
+  const active = useAppSelector(selectActiveAccounts);
+  const categories = useAppSelector(selectCategories);
+  const activeCategories = useAppSelector(selectActiveCategories);
+  const stashes = useAppSelector(selectStashes);
+  const activeStashes = useAppSelector(selectActiveStashes);
   const movements = useAppSelector(selectMovements);
   const balances = useAppSelector(selectBalances);
   const settings = useAppSelector(selectLedgerSettings);
-  const [today] = useState(() => toLocalIsoDate(new Date()));
+  const positions = useAppSelector((state) => selectAccountPositions(state, today));
   const cards = useAppSelector((state) => selectCardSummaries(state, today));
+  const budgets = useAppSelector((state) => selectBudgetStatuses(state, today));
   const [saving, setSaving] = useState(false);
+  const [more, setMore] = useState(false);
 
-  // Débito primero, luego efectivo y al final las tarjetas.
-  const active = useMemo(() => accounts.filter((account) => !account.archived).sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]), [accounts]);
   const money = useMemo(() => active.filter((account) => account.kind !== "credit"), [active]);
   const credit = useMemo(() => active.filter((account) => account.kind === "credit"), [active]);
+  const freeOf = (id: string) => positions.find((position) => position.account.id === id)?.freeMinor ?? 0;
+  const kindOf = (id: string) => accounts.find((account) => account.id === id)?.kind;
 
+  const startKind = defaults?.kind ?? "expense";
   const {
     control,
     register,
@@ -163,68 +132,49 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
   } = useForm<MovementForm>({
     resolver: zodResolver(movementFormSchema),
     defaultValues: {
-      kind: defaults?.kind ?? "expense",
-      amount: "",
+      kind: startKind,
+      amount: defaults?.amountMinor ? minorToInput(defaults.amountMinor) : "",
       concept: "",
       date: today,
-      accountId: money[0]?.id ?? "",
-      toAccountId: defaults?.toAccountId ?? credit[0]?.id ?? "",
-      envelopeId: defaults?.envelopeId ?? UNASSIGNED_ENVELOPE_ID,
+      accountId: defaults?.accountId ?? (startKind === "transfer" ? (money.find((account) => account.kind === "debit")?.id ?? "") : startKind === "cardPayment" ? (money.find((account) => account.kind === "debit")?.id ?? money[0]?.id ?? "") : (money[0]?.id ?? "")),
+      toAccountId: defaults?.toAccountId ?? (startKind === "cardPayment" ? (credit[0]?.id ?? "") : startKind === "transfer" ? (money.find((account) => account.kind === "cash")?.id ?? "") : ""),
+      categoryId: defaults?.categoryId ?? "",
+      stashId: defaults?.stashId ?? (startKind === "setAside" || startKind === "release" ? (activeStashes[0]?.id ?? "") : ""),
       installments: "1",
       splits: [],
     },
   });
-  const [kind, amount, date, accountId, toAccountId, envelopeId, installments, splits] = useWatch({
+  const [kind, amount, date, accountId, toAccountId, categoryId, stashId, installments, splits] = useWatch({
     control,
-    name: ["kind", "amount", "date", "accountId", "toAccountId", "envelopeId", "installments", "splits"],
+    name: ["kind", "amount", "date", "accountId", "toAccountId", "categoryId", "stashId", "installments", "splits"],
   });
   const splitFields = useFieldArray({ control, name: "splits" });
   const isSplit = kind === "expense" && splits.length > 1;
+  const amountMinor = parseAmountMinor(amount) ?? 0;
 
-  /** Al cambiar de tipo, las cuentas y el sobre se acomodan a lo que ese tipo admite. */
+  /** Al cambiar de tipo, las cuentas se acomodan a lo que ese tipo admite. */
   const changeKind = (next: RecordKind) => {
     setValue("kind", next);
-    if (next !== "expense") {
-      splitFields.replace([]);
-      setValue("installments", "1");
-    }
-    const isMoney = (id: string) => money.some((account) => account.id === id);
-    if (next !== "expense" && !isMoney(accountId)) setValue("accountId", money[0]?.id ?? "");
-    if (next === "cardPayment" && !credit.some((account) => account.id === toAccountId)) setValue("toAccountId", credit[0]?.id ?? "");
-    if (next === "accountTransfer") setValue("toAccountId", money.find((account) => account.id !== (isMoney(accountId) ? accountId : money[0]?.id))?.id ?? "");
-    if (next === "income" && !defaults?.envelopeId) setValue("envelopeId", UNASSIGNED_ENVELOPE_ID);
-  };
-
-  const amountMinor = parseAmountMinor(amount) ?? 0;
-  const payingCard = kind === "expense" && !isSplit ? cards.find((summary) => summary.account.id === accountId) : undefined;
-  const months = payingCard ? Number(installments) : 1;
-  const envelopeBalance = balances.envelopes[envelopeId] ?? 0;
-  const overdraft = kind === "expense" && months === 1 && amountMinor > 0 && envelopeBalance - amountMinor < 0 ? amountMinor - Math.max(0, envelopeBalance) : 0;
-  const splitSum = splits.reduce((sum, split) => sum + (parseAmountMinor(split.amount) ?? 0), 0);
-  // Con tarjeta, el sobre es "para qué fue": las reservas de tarjetas no se ofrecen (ahí se aparta solo).
-  const withCredit = kind === "expense" && (isSplit ? splits.map((split) => split.accountId) : [accountId]).some((id) => credit.some((account) => account.id === id));
-  const reserveIds = useMemo(() => new Set(credit.flatMap((account) => (account.card ? [account.card.reserveEnvelopeId] : []))), [credit]);
-  const envelopeOptions = withCredit ? envelopes.filter((envelope) => !reserveIds.has(envelope.id) || envelope.id === envelopeId) : envelopes;
-
-  /** Dividir: la cuenta elegida con todo el monto y una segunda forma de pago para repartir. */
-  const startSplit = () => {
-    const other = active.find((account) => account.id !== accountId);
+    splitFields.replace([]);
     setValue("installments", "1");
-    splitFields.replace([
-      { accountId, amount },
-      { accountId: other?.id ?? "", amount: "" },
-    ]);
+    const isMoney = (id: string) => money.some((account) => account.id === id);
+    const debit = money.find((account) => account.kind === "debit") ?? money[0];
+    const cash = money.find((account) => account.kind === "cash") ?? money[0];
+    if (next === "transfer") {
+      setValue("accountId", debit?.id ?? "");
+      setValue("toAccountId", cash && cash.id !== debit?.id ? cash.id : (money.find((account) => account.id !== debit?.id)?.id ?? ""));
+    } else if (next === "cardPayment") {
+      setValue("accountId", debit?.id ?? "");
+      setValue("toAccountId", credit.some((account) => account.id === toAccountId) ? toAccountId : (credit[0]?.id ?? ""));
+    } else if (next !== "expense" && !isMoney(accountId)) setValue("accountId", money[0]?.id ?? "");
+    if ((next === "setAside" || next === "release") && !stashId) setValue("stashId", activeStashes[0]?.id ?? "");
+    if (next === "expense") setValue("stashId", "");
   };
-  /** Elegir con qué pagaste: deja de dividir y acomoda lo que depende de la cuenta. */
-  const pickAccount = (id: string) => {
-    if (isSplit) splitFields.replace([]);
-    setValue("accountId", id, { shouldValidate: true });
-    if (!credit.some((account) => account.id === id)) setValue("installments", "1");
-  };
-  const addSplit = () => {
-    const remaining = amountMinor - splitSum;
-    splitFields.append({ accountId: active.find((account) => !splits.some((split) => split.accountId === account.id))?.id ?? "", amount: remaining > 0 ? minorToInput(remaining) : "" });
-  };
+
+  const payingCard = kind === "expense" && !isSplit ? cards.find((summary) => summary.account.id === accountId) : undefined;
+  const months = payingCard ? Number(installments) || 1 : 1;
+  const splitSum = splits.reduce((sum, split) => sum + (parseAmountMinor(split.amount) ?? 0), 0);
+  const budget = budgets.find((status) => status.category.id === categoryId);
   const card = cards.find((summary) => summary.account.id === toAccountId);
   const weekday = useMemo(() => {
     try {
@@ -234,15 +184,39 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
     }
   }, [date]);
   const dueIncomes = kind === "income" ? incomesDueOn(settings, weekday) : [];
+  const stashBalanceIn = (id: string, account: string) => balances.stashes[id]?.[account] ?? 0;
+
+  const startSplit = () => {
+    const other = active.find((account) => account.id !== accountId);
+    setValue("installments", "1");
+    splitFields.replace([
+      { accountId, amount },
+      { accountId: other?.id ?? "", amount: "" },
+    ]);
+  };
+  const pickAccount = (id: string) => {
+    if (id === "__split") {
+      if (!isSplit) startSplit();
+      return;
+    }
+    if (isSplit) splitFields.replace([]);
+    setValue("accountId", id, { shouldValidate: true });
+    if (kindOf(id) === "credit") setValue("stashId", "");
+    else setValue("installments", "1");
+  };
+  const addSplit = () => {
+    const remaining = amountMinor - splitSum;
+    splitFields.append({ accountId: active.find((account) => !splits.some((split) => split.accountId === account.id))?.id ?? "", amount: remaining > 0 ? minorToInput(remaining) : "" });
+  };
 
   const onSubmit = async (form: MovementForm) => {
-    const result = draftFromForm(form, accounts);
+    const result = draftFromForm(form, { accounts, categories, stashes });
     if ("field" in result) {
       setError(result.field, { message: result.message });
       return;
     }
     const { drafts } = result;
-    const problem = checkMovements(drafts, { accounts, envelopes: allEnvelopes, movements });
+    const problem = checkMovements(drafts, { accounts, categories, stashes, movements });
     if (problem) {
       const field = formFieldOf(problem.issue);
       const splitField = drafts.length > 1 && (field === "amount" || field === "accountId") ? (`splits.${problem.index}.${field}` as const) : field;
@@ -254,9 +228,10 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
       const saved = drafts.length > 1 ? await dispatch(recordSplitExpense(drafts)).unwrap() : [await dispatch(recordMovement(drafts[0])).unwrap()];
       const [first] = saved;
       const total = saved.reduce((sum, movement) => sum + movement.amountMinor, 0);
-      const plan = first.installments ? `, ${first.installments} mensualidades de ${formatMinor(installmentAmount(first.amountMinor, first.installments, 1))}` : "";
-      const parts = saved.length > 1 ? ` en ${saved.length} formas de pago` : "";
-      toast.success(`Registrado: ${first.concept}, ${formatMinor(total)}${parts}${plan}.`);
+      const paidWith = accounts.find((account) => account.id === first.accountId);
+      const reserve = first.kind === "expense" && paidWith?.card && saved.length === 1 ? accounts.find((account) => account.id === paidWith.card?.payFromAccountId) : undefined;
+      const tail = first.installments ? `, ${first.installments} mensualidades de ${formatMinor(installmentAmount(first.amountMinor, first.installments, 1))}` : reserve ? `. Se reservó en ${reserve.name} para pagar la tarjeta` : "";
+      toast.success(`Registrado: ${first.concept}, ${formatMinor(total)}${tail}.`);
       onClose();
       onRecorded?.(first);
     } catch {
@@ -265,275 +240,363 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
     }
   };
 
-  const envelopeField = (label: string) => (
-    <div className="space-y-1.5">
-      <Label htmlFor="record-envelope">{label}</Label>
-      <Controller
-        control={control}
-        name="envelopeId"
-        render={({ field }) => (
-          <Select value={field.value} onValueChange={field.onChange}>
-            <SelectTrigger id="record-envelope" aria-invalid={Boolean(errors.envelopeId)} className="h-11 w-full rounded-xl">
-              <SelectValue placeholder="Elige un sobre" />
-            </SelectTrigger>
-            <SelectContent>
-              {envelopeOptions.map((envelope) => {
-                const balance = balances.envelopes[envelope.id] ?? 0;
-                return (
-                  <SelectItem key={envelope.id} value={envelope.id}>
-                    <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: envelope.color }} />
-                    {envelope.name}
-                    {kind === "expense" && envelope.id === UNASSIGNED_ENVELOPE_ID && <span className="text-muted-foreground">(sin sobre)</span>}
-                    <span className={cn("ml-auto pl-3 text-xs tabular-nums in-data-[slot=select-value]:hidden", balance < 0 ? "text-destructive" : "text-muted-foreground")}>{formatMinor(balance)}</span>
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-        )}
-      />
-      <FieldError id="record-envelope-error" message={errors.envelopeId?.message} />
-      {kind === "expense" && !errors.envelopeId && (
-        <p className="text-xs text-muted-foreground">
-          {payingCard && months === 1
-            ? `Se descuenta de ese sobre y se aparta solo en la reserva de ${payingCard.account.name} para pagarla.`
-            : payingCard
-              ? "De ese sobre apartas cada mensualidad."
-              : withCredit
-                ? "Lo que pagas con tarjeta se aparta solo en su reserva para pagarla. ¿No es de ningún sobre? Elige Disponible."
-                : "¿No es de ningún sobre? Elige Disponible: sale de lo que no has repartido."}
-        </p>
-      )}
-    </div>
-  );
+  // ── Opciones ──────────────────────────────────────────────────────────────
+  const moneyChoice = (account: Account, detail?: ReactNode): Choice => ({
+    value: account.id,
+    label: account.name,
+    detail: detail ?? `Libre ${formatMinor(freeOf(account.id))}`,
+    icon: <AccountBadge kind={account.kind} size="sm" />,
+  });
+  const payChoices: Choice[] = [
+    ...money.map((account) => moneyChoice(account)),
+    ...credit.map((account) => ({ value: account.id, label: account.name, detail: `Debes ${formatMinor(balances.debt[account.id] ?? 0)}`, icon: <AccountBadge kind="credit" size="sm" /> })),
+    ...(active.length > 1 ? [{ value: "__split", label: "Varias", detail: "Efectivo + tarjeta…", icon: <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill"><Split className="size-3.5" aria-hidden="true" /></span> }] : []),
+  ];
+  const categoryChoices: Choice[] = activeCategories.map((category) => {
+    const status = budgets.find((candidate) => candidate.category.id === category.id);
+    return {
+      value: category.id,
+      label: category.name,
+      detail: status ? (status.remainingMinor < 0 ? `Pasado ${formatMinor(-status.remainingMinor)}` : `Quedan ${formatMinor(status.remainingMinor)}`) : undefined,
+      icon: <CategoryBadge color={category.color} icon={category.icon} size="sm" />,
+    };
+  });
+  const stashChoices: Choice[] = activeStashes.map((stash) => ({
+    value: stash.id,
+    label: stash.name,
+    detail: kind === "release" && accountId ? `Aquí: ${formatMinor(stashBalanceIn(stash.id, accountId))}` : formatMinor(Object.values(balances.stashes[stash.id] ?? {}).reduce((sum, value) => sum + value, 0)),
+    icon: <CategoryBadge color={stash.color} icon="piggy" size="sm" />,
+  }));
+  const expenseStashes = activeStashes.filter((stash) => stashBalanceIn(stash.id, accountId) > 0);
 
-  const accountField = (name: "accountId" | "toAccountId", label: string, options: readonly Account[]) => (
-    <div className="space-y-1.5">
-      <Label htmlFor={`record-${name}`}>{label}</Label>
-      <Controller
-        control={control}
-        name={name}
-        render={({ field }) => (
-          <AccountSelect id={`record-${name}`} value={field.value} onChange={field.onChange} accounts={options} invalid={Boolean(errors[name])} balances={balances} />
-        )}
-      />
-      <FieldError id={`record-${name}-error`} message={errors[name]?.message} />
-    </div>
-  );
+  // ── Avisos del gasto ──────────────────────────────────────────────────────
+  const freeHere = freeOf(accountId);
+  const after = budget ? budget.remainingMinor - amountMinor : 0;
+  const reserveAccount = payingCard?.payFrom;
+  const reserveFree = reserveAccount ? freeOf(reserveAccount.id) : 0;
+  const thisMonthPart = months > 1 ? 0 : amountMinor;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
-      <CredenzaHeader>
-        <CredenzaTitle className="flex items-center gap-2">
-          <ReceiptText className="size-5" aria-hidden="true" /> Registrar movimiento
-        </CredenzaTitle>
-        <CredenzaDescription>Se guarda en este dispositivo.</CredenzaDescription>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+      <CredenzaHeader className="gap-3">
+        <CredenzaTitle>{TITLES[kind]}</CredenzaTitle>
+        <CredenzaDescription className="sr-only">Monto, con qué y en qué. Se guarda en el libro compartido.</CredenzaDescription>
+        <div role="tablist" aria-label="Tipo de movimiento" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+          {RECORD_KINDS.filter((option) => (option.kind !== "cardPayment" || credit.length > 0) && ((option.kind !== "setAside" && option.kind !== "release") || activeStashes.length > 0)).map((option) => (
+            <button
+              key={option.kind}
+              type="button"
+              role="tab"
+              aria-selected={kind === option.kind}
+              onClick={() => changeKind(option.kind)}
+              className={cn(
+                "h-8 shrink-0 rounded-full px-3.5 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-9",
+                kind === option.kind ? "bg-foreground text-background" : "bg-fill text-foreground/80 hover:bg-fill-strong",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </CredenzaHeader>
 
-      <Tabs value={kind} onValueChange={(value) => changeKind(value as RecordKind)}>
-        <TabsList aria-label="Tipo de movimiento" className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl sm:grid-cols-4">
-          {RECORD_KINDS.map((option) => (
-            <TabsTrigger key={option.kind} value={option.kind} className="rounded-lg px-2 py-1.5 text-xs">
-              {option.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {/* El monto: la cifra principal de la hoja. */}
+      <div className="flex flex-col items-center gap-1.5">
+        <Label htmlFor="record-amount" className="sr-only">
+          Monto
+        </Label>
+        <div className="flex items-baseline justify-center gap-1">
+          <span className="cifra cifra-lg text-muted-foreground" aria-hidden="true">
+            $
+          </span>
+          <input
+            id="record-amount"
+            // El monto es lo primero: la hoja abre con el teclado numérico listo.
+            autoFocus
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            aria-invalid={Boolean(errors.amount)}
+            aria-describedby={errors.amount ? "record-amount-error" : undefined}
+            className="cifra cifra-xl w-[7ch] min-w-0 bg-transparent text-center text-foreground caret-foreground outline-none placeholder:text-muted-foreground/40"
+            style={{ width: `${Math.max(2, amount.length + 0.5)}ch` }}
+            {...filteredField(register("amount"), sanitizeAmountText)}
+          />
+        </div>
+        <FieldError id="record-amount-error" message={errors.amount?.message} />
+        {kind === "cardPayment" && card && (
+          <Pills
+            label="Montos sugeridos"
+            options={[
+              ...(card.statement.amount > 0 ? [{ value: String(card.statement.amount), label: `Pago del corte · ${formatMinor(card.statement.amount)}` }] : []),
+              ...(card.debt > 0 && card.debt !== card.statement.amount ? [{ value: String(card.debt), label: `Toda la deuda · ${formatMinor(card.debt)}` }] : []),
+            ]}
+            onChange={(value) => setValue("amount", minorToInput(Number(value)), { shouldValidate: true })}
+          />
+        )}
+      </div>
 
       {dueIncomes.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Toca hoy:</span>
-          {dueIncomes.map((income) => (
-            <button
-              key={income.id}
-              type="button"
-              className={chip}
-              onClick={() => {
-                setValue("concept", income.label);
-                setValue("accountId", income.accountId);
-              }}
-            >
-              {income.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="space-y-1.5">
-        <div className="flex items-baseline justify-between">
-          <Label htmlFor="record-amount">Monto</Label>
-          {kind === "cardPayment" && card && <span className="text-xs text-muted-foreground tabular-nums">Debes {formatMinor(card.debt)}</span>}
-        </div>
-        <div className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
-            $
-          </span>
-          <Input
-            id="record-amount"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
-            aria-invalid={Boolean(errors.amount)}
-            aria-describedby={errors.amount ? "record-amount-error" : overdraft ? "record-overdraft" : undefined}
-            className="h-12 rounded-xl pl-7 text-lg tabular-nums"
-            {...filteredField(register("amount"), sanitizeAmountText)}
+          <Pills
+            label="Ingresos de hoy"
+            options={dueIncomes.map((income) => ({ value: income.id, label: income.label }))}
+            onChange={(value) => {
+              const income = dueIncomes.find((candidate) => candidate.id === value);
+              if (!income) return;
+              setValue("concept", income.label);
+              setValue("accountId", income.accountId);
+            }}
           />
         </div>
-        {kind === "cardPayment" && card && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {card.statement.amount > 0 && card.statement.amount < card.debt && (
-              <button type="button" className={chip} onClick={() => setValue("amount", minorToInput(card.statement.amount), { shouldValidate: true })}>
-                Pago del corte · {formatMinor(card.statement.amount)}
-              </button>
-            )}
-            <button type="button" className={chip} disabled={!card.debt} onClick={() => setValue("amount", minorToInput(card.debt), { shouldValidate: true })}>
-              Toda la deuda
-            </button>
-            <span className="text-xs text-muted-foreground">
-              {card.statement.amount > 0 ? `Corte del ${formatDay(card.statement.cutoff)}, ${dueText(card.statement.due, card.statement.daysLeft)}` : `Corte del ${formatDay(card.statement.cutoff)} pagado`}
-            </span>
-          </div>
-        )}
-        <FieldError id="record-amount-error" message={errors.amount?.message} />
-        {overdraft > 0 && !errors.amount && (
-          <p id="record-overdraft" className="flex items-center gap-1.5 text-xs text-destructive">
-            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-            El sobre quedará sobregirado por {formatMinor(overdraft)}.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="record-concept">{kind === "expense" ? "¿Qué compraste?" : `Concepto${kind === "cardPayment" || kind === "accountTransfer" ? " (opcional)" : ""}`}</Label>
-        <Input
-          id="record-concept"
-          autoComplete="off"
-          placeholder={kind === "income" ? "Nómina" : kind === "expense" ? "Súper" : ""}
-          aria-invalid={Boolean(errors.concept)}
-          className="h-11 rounded-xl"
-          {...register("concept")}
-        />
-        <FieldError id="record-concept-error" message={errors.concept?.message} />
-      </div>
+      )}
 
       {kind === "expense" && (
-        <div className="space-y-1.5">
-          <p id="record-pay-with" className="text-sm font-medium">
-            ¿Con qué pagaste?
-          </p>
-          <PayWithPicker accounts={active} value={accountId} split={isSplit} balances={balances} onPick={pickAccount} onSplit={active.length > 1 ? () => !isSplit && startSplit() : undefined} />
-          <FieldError id="record-accountId-error" message={errors.accountId?.message} />
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {kind === "income" && (
-          <>
-            {accountField("accountId", "Entra a", money)}
-            {envelopeField("Va al sobre")}
-          </>
-        )}
-        {kind === "cardPayment" && (
-          <>
-            {accountField("accountId", "Pagas desde", money)}
-            {accountField("toAccountId", "Tarjeta", credit)}
-          </>
-        )}
-        {kind === "accountTransfer" && (
-          <>
-            {accountField("accountId", "Sale de", money)}
-            {accountField("toAccountId", "Entra a", money)}
-          </>
-        )}
-      </div>
-
-      {kind === "expense" && isSplit && (
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="mb-1.5 text-sm font-medium">Formas de pago</legend>
-          {splitFields.fields.map((item, index) => (
-            <div key={item.id} className="space-y-1">
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <Controller
-                    control={control}
-                    name={`splits.${index}.accountId`}
-                    render={({ field }) => (
-                      <AccountSelect id={`record-split-${index}`} label={`Forma de pago ${index + 1}`} value={field.value} onChange={field.onChange} accounts={active} invalid={Boolean(errors.splits?.[index]?.accountId)} balances={balances} />
-                    )}
-                  />
-                </div>
-                <div className="relative w-32 shrink-0">
-                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
-                    $
-                  </span>
-                  <Input
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0.00"
-                    aria-label={`Monto de la forma de pago ${index + 1}`}
-                    aria-invalid={Boolean(errors.splits?.[index]?.amount)}
-                    className="h-11 rounded-xl pl-6 tabular-nums"
-                    {...filteredField(register(`splits.${index}.amount`), sanitizeAmountText)}
-                  />
-                </div>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Quitar forma de pago ${index + 1}`} className="mt-1 shrink-0 rounded-full" onClick={() => (splits.length > 2 ? splitFields.remove(index) : splitFields.replace([]))}>
-                  <X />
-                </Button>
-              </div>
-              <FieldError id={`record-split-${index}-error`} message={errors.splits?.[index]?.accountId?.message ?? errors.splits?.[index]?.amount?.message} />
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className={chip} disabled={splits.length >= active.length} onClick={addSplit}>
-              <Plus className="mr-1 inline size-3.5" aria-hidden="true" />
-              Otra forma de pago
-            </button>
-            <span className={cn("text-xs tabular-nums", splitSum === amountMinor ? "text-muted-foreground" : "font-medium text-destructive")}>
-              Suman {formatMinor(splitSum)} de {formatMinor(amountMinor)}
-            </span>
-          </div>
-        </fieldset>
-      )}
-
-      {payingCard && (
-        <div className="space-y-1.5">
-          <Label htmlFor="record-installments">¿Cómo lo pagas?</Label>
-          <Controller
-            control={control}
-            name="installments"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="record-installments" className="h-11 w-full rounded-xl">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1">De contado</SelectItem>
-                  {INSTALLMENT_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={String(option)}>
-                      {option} meses sin intereses
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-          {months > 1 && (
-            <p className="text-xs text-muted-foreground">
-              {amountMinor > 0 && <span className="tabular-nums">{months} mensualidades de {formatMinor(installmentAmount(amountMinor, months, 1))}. </span>}
-              La primera se cobra en el corte del {formatDay(installmentCutoffs(date || today, payingCard.account.card.cutoffDay, 1)[0])}. El sobre no se descuenta hoy: cada mes apartas la mensualidad (te lo recordamos en Cuentas).
+        <>
+          <section className="space-y-2">
+            <p id="record-pay-with" className="text-sm font-semibold">
+              ¿Con qué pagaste?
             </p>
+            <ChoiceTiles labelId="record-pay-with" choices={payChoices} value={isSplit ? "__split" : accountId} onChange={pickAccount} invalid={Boolean(errors.accountId)} />
+            <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+            {payingCard && amountMinor > 0 && (
+              <Hint tone={reserveAccount && thisMonthPart > reserveFree ? "warning" : "info"}>
+                {months > 1
+                  ? `${months} mensualidades de ${formatMinor(installmentAmount(amountMinor, months, 1))}. Cada una se reserva en ${reserveAccount?.name ?? "tu débito"} cuando se cobra (la primera en el corte del ${formatDay(installmentCutoffs(date || today, payingCard.account.card.cutoffDay, 1)[0])}).`
+                  : reserveAccount && thisMonthPart > reserveFree
+                    ? `Se reserva en ${reserveAccount.name} para pagarla, pero ahí solo hay ${formatMinor(Math.max(0, reserveFree))} libres.`
+                    : `Tu efectivo no se toca: se reserva en ${reserveAccount?.name ?? "tu débito"} para pagar la tarjeta.`}
+              </Hint>
+            )}
+            {!payingCard && !isSplit && amountMinor > 0 && kindOf(accountId) && amountMinor > freeHere && !stashId && (
+              <Hint tone="warning">En {accounts.find((account) => account.id === accountId)?.name} hay {formatMinor(Math.max(0, freeHere))} libres: usarías dinero apartado o de tus tarjetas.</Hint>
+            )}
+          </section>
+
+          {isSplit && (
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="mb-1.5 text-sm font-semibold">Formas de pago</legend>
+              {splitFields.fields.map((item, index) => (
+                <div key={item.id} className="space-y-1">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Controller
+                        control={control}
+                        name={`splits.${index}.accountId`}
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger aria-label={`Forma de pago ${index + 1}`} aria-invalid={Boolean(errors.splits?.[index]?.accountId)} className="h-11 w-full rounded-xl">
+                              <SelectValue placeholder="Elige" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {active.map((account) => (
+                                <SelectItem key={account.id} value={account.id}>
+                                  {account.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </div>
+                    <div className="relative w-32 shrink-0">
+                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
+                        $
+                      </span>
+                      <Input
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="0.00"
+                        aria-label={`Monto de la forma de pago ${index + 1}`}
+                        aria-invalid={Boolean(errors.splits?.[index]?.amount)}
+                        className="h-11 rounded-xl pl-6 tabular-nums"
+                        {...filteredField(register(`splits.${index}.amount`), sanitizeAmountText)}
+                      />
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Quitar forma de pago ${index + 1}`} className="mt-1 shrink-0 rounded-full" onClick={() => (splits.length > 2 ? splitFields.remove(index) : splitFields.replace([]))}>
+                      <X />
+                    </Button>
+                  </div>
+                  <FieldError id={`record-split-${index}-error`} message={errors.splits?.[index]?.accountId?.message ?? errors.splits?.[index]?.amount?.message} />
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={splits.length >= active.length} onClick={addSplit}>
+                  <Plus /> Otra forma de pago
+                </Button>
+                <span className={cn("text-xs tabular-nums", splitSum === amountMinor ? "text-muted-foreground" : "font-medium text-destructive")}>
+                  Suman {formatMinor(splitSum)} de {formatMinor(amountMinor)}
+                </span>
+              </div>
+            </fieldset>
           )}
-          <FieldError id="record-installments-error" message={errors.installments?.message} />
-        </div>
+
+          {payingCard && (
+            <section className="space-y-2">
+              <p className="text-sm font-semibold">¿De contado o a meses?</p>
+              <Pills
+                label="Plazo"
+                value={installments}
+                options={[{ value: "1", label: "De contado" }, ...INSTALLMENT_OPTIONS.map((option) => ({ value: String(option), label: `${option} MSI` }))]}
+                onChange={(value) => setValue("installments", value)}
+              />
+              <FieldError id="record-installments-error" message={errors.installments?.message} />
+            </section>
+          )}
+
+          <section className="space-y-2">
+            <p id="record-category" className="text-sm font-semibold">
+              ¿En qué?
+            </p>
+            <ChoiceTiles labelId="record-category" choices={categoryChoices} value={categoryId} onChange={(value) => setValue("categoryId", value, { shouldValidate: true })} invalid={Boolean(errors.categoryId)} />
+            <FieldError id="record-categoryId-error" message={errors.categoryId?.message} />
+            {budget && amountMinor > 0 && (
+              <Hint tone={after < 0 ? "warning" : "info"}>
+                {after < 0
+                  ? `Con esto te pasas ${formatMinor(-after)} de tu tope de ${budget.category.name} ${BUDGET_PERIOD_CURRENT[budget.budget.period]} (${formatMinor(budget.budget.amountMinor)}).`
+                  : `Te quedarían ${formatMinor(after)} de ${formatMinor(budget.budget.amountMinor)} en ${budget.category.name} ${BUDGET_PERIOD_CURRENT[budget.budget.period]}.`}
+              </Hint>
+            )}
+          </section>
+        </>
       )}
 
-      {kind === "expense" && envelopeField(payingCard ? "¿Para qué fue?" : "¿De qué sobre sale?")}
+      {kind === "income" && (
+        <section className="space-y-2">
+          <p id="record-income-to" className="text-sm font-semibold">
+            ¿A dónde entró?
+          </p>
+          <ChoiceTiles labelId="record-income-to" choices={money.map((account) => moneyChoice(account, formatMinor(balances.accounts[account.id] ?? 0)))} value={accountId} onChange={(value) => setValue("accountId", value, { shouldValidate: true })} invalid={Boolean(errors.accountId)} />
+          <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+        </section>
+      )}
 
-      <div className="space-y-1.5">
-        <Label htmlFor="record-date">Fecha</Label>
-        <Input id="record-date" type="date" max={today} aria-invalid={Boolean(errors.date)} className="h-11 rounded-xl" {...register("date")} />
-        <FieldError id="record-date-error" message={errors.date?.message} />
+      {kind === "transfer" && (
+        <>
+          <Pills
+            label="Atajos"
+            options={[
+              { value: "withdraw", label: "Retiro del cajero (débito → efectivo)" },
+              { value: "deposit", label: "Depósito (efectivo → débito)" },
+            ]}
+            onChange={(value) => {
+              const debit = money.find((account) => account.kind === "debit");
+              const cash = money.find((account) => account.kind === "cash");
+              const [from, to] = value === "withdraw" ? [debit, cash] : [cash, debit];
+              if (from) setValue("accountId", from.id);
+              if (to) setValue("toAccountId", to.id);
+            }}
+          />
+          <section className="space-y-2">
+            <p id="record-from" className="text-sm font-semibold">
+              Sale de
+            </p>
+            <ChoiceTiles labelId="record-from" choices={money.map((account) => moneyChoice(account, formatMinor(balances.accounts[account.id] ?? 0)))} value={accountId} onChange={(value) => setValue("accountId", value, { shouldValidate: true })} invalid={Boolean(errors.accountId)} />
+            <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+          </section>
+          <section className="space-y-2">
+            <p id="record-to" className="text-sm font-semibold">
+              Entra a
+            </p>
+            <ChoiceTiles
+              labelId="record-to"
+              choices={money.map((account) => ({ ...moneyChoice(account, formatMinor(balances.accounts[account.id] ?? 0)), disabled: account.id === accountId }))}
+              value={toAccountId}
+              onChange={(value) => setValue("toAccountId", value, { shouldValidate: true })}
+              invalid={Boolean(errors.toAccountId)}
+            />
+            <FieldError id="record-toAccountId-error" message={errors.toAccountId?.message} />
+          </section>
+        </>
+      )}
+
+      {kind === "cardPayment" && (
+        <>
+          <section className="space-y-2">
+            <p id="record-card" className="text-sm font-semibold">
+              ¿Qué tarjeta?
+            </p>
+            <ChoiceTiles
+              labelId="record-card"
+              choices={credit.map((account) => ({ value: account.id, label: account.name, detail: `Debes ${formatMinor(balances.debt[account.id] ?? 0)}`, icon: <AccountBadge kind="credit" size="sm" /> }))}
+              value={toAccountId}
+              onChange={(value) => setValue("toAccountId", value, { shouldValidate: true })}
+              invalid={Boolean(errors.toAccountId)}
+            />
+            <FieldError id="record-toAccountId-error" message={errors.toAccountId?.message} />
+            {card && <Hint>{card.statement.amount > 0 ? `Corte del ${formatDay(card.statement.cutoff)}: ${formatMinor(card.statement.amount)}, ${dueText(card.statement.due, card.statement.daysLeft)}.` : `El corte del ${formatDay(card.statement.cutoff)} ya está pagado.`}</Hint>}
+          </section>
+          <section className="space-y-2">
+            <p id="record-pay-from" className="text-sm font-semibold">
+              ¿Con qué la pagas?
+            </p>
+            <ChoiceTiles labelId="record-pay-from" choices={money.map((account) => moneyChoice(account, formatMinor(balances.accounts[account.id] ?? 0)))} value={accountId} onChange={(value) => setValue("accountId", value, { shouldValidate: true })} invalid={Boolean(errors.accountId)} />
+            <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+          </section>
+        </>
+      )}
+
+      {(kind === "setAside" || kind === "release") && (
+        <>
+          <section className="space-y-2">
+            <p id="record-stash" className="text-sm font-semibold">
+              {kind === "setAside" ? "¿En qué apartado?" : "¿De qué apartado?"}
+            </p>
+            <ChoiceTiles labelId="record-stash" choices={stashChoices} value={stashId} onChange={(value) => setValue("stashId", value, { shouldValidate: true })} invalid={Boolean(errors.stashId)} />
+            <FieldError id="record-stashId-error" message={errors.stashId?.message} />
+          </section>
+          <section className="space-y-2">
+            <p id="record-stash-account" className="text-sm font-semibold">
+              {kind === "setAside" ? "¿De qué dinero?" : "¿Dónde está?"}
+            </p>
+            <ChoiceTiles
+              labelId="record-stash-account"
+              choices={money.map((account) => moneyChoice(account, kind === "setAside" ? `Libre ${formatMinor(freeOf(account.id))}` : `En el apartado ${formatMinor(stashBalanceIn(stashId, account.id))}`))}
+              value={accountId}
+              onChange={(value) => setValue("accountId", value, { shouldValidate: true })}
+              invalid={Boolean(errors.accountId)}
+            />
+            <FieldError id="record-accountId-error" message={errors.accountId?.message} />
+          </section>
+        </>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+        <div className="space-y-1.5">
+          <Label htmlFor="record-concept">{kind === "income" ? "¿De qué es?" : "Concepto (opcional)"}</Label>
+          <Input
+            id="record-concept"
+            autoComplete="off"
+            placeholder={kind === "income" ? "Nómina" : kind === "expense" ? (activeCategories.find((category) => category.id === categoryId)?.name ?? "Súper") : ""}
+            aria-invalid={Boolean(errors.concept)}
+            className="h-11 rounded-xl"
+            {...register("concept")}
+          />
+          <FieldError id="record-concept-error" message={errors.concept?.message} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="record-date">Fecha</Label>
+          <Input id="record-date" type="date" max={today} aria-invalid={Boolean(errors.date)} className="h-11 rounded-xl sm:w-40" {...register("date")} />
+          <FieldError id="record-date-error" message={errors.date?.message} />
+        </div>
       </div>
+
+      {kind === "expense" && !payingCard && !isSplit && expenseStashes.length > 0 && (
+        <div className="space-y-2">
+          <button type="button" className="flex items-center gap-1 text-sm font-medium text-link outline-none focus-visible:underline" aria-expanded={more || Boolean(stashId)} onClick={() => setMore((value) => !value)}>
+            ¿Lo pagaste con un apartado? <ChevronDown className={cn("size-4 transition-transform", (more || stashId) && "rotate-180")} aria-hidden="true" />
+          </button>
+          {(more || stashId) && (
+            <Pills
+              label="Apartado"
+              value={stashId}
+              options={[{ value: "", label: "No, de lo libre" }, ...expenseStashes.map((stash) => ({ value: stash.id, label: `${stash.name} · ${formatMinor(stashBalanceIn(stash.id, accountId))}` }))]}
+              onChange={(value) => setValue("stashId", value)}
+            />
+          )}
+        </div>
+      )}
 
       <FieldError id="record-root-error" message={errors.root?.message} />
 
@@ -541,8 +604,8 @@ function RecordMovementForm({ defaults, onRecorded, onClose }: Omit<RecordMoveme
         <Button type="button" variant="outline" onClick={onClose}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={saving}>
-          <ReceiptText /> Registrar
+        <Button type="submit" disabled={saving} className="min-w-32">
+          {kind === "expense" ? "Registrar gasto" : kind === "income" ? "Registrar ingreso" : "Guardar"}
         </Button>
       </CredenzaFooter>
     </form>

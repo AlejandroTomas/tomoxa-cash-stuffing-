@@ -1,7 +1,7 @@
 import { addDays, addMonths, addWeeks, differenceInCalendarDays } from "date-fns";
 import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
 import { formatMinor } from "./money";
-import type { Account, Envelope, ScheduledPayment, ScheduleFrequency } from "./types";
+import type { Account, Category, ScheduledPayment, ScheduleFrequency } from "./types";
 import { CONCEPT_MAX, type MovementDraft } from "./validation";
 
 /**
@@ -92,7 +92,7 @@ export function scheduleDraft(schedule: ScheduledPayment, { date, amountMinor }:
     concept: schedule.label.trim().slice(0, CONCEPT_MAX),
     amountMinor,
     accountId: schedule.accountId,
-    envelopeId: schedule.envelopeId,
+    categoryId: schedule.categoryId,
     scheduleId: schedule.id,
   };
 }
@@ -102,8 +102,8 @@ export interface ScheduleIssue {
   message: string;
 }
 
-/** Reglas de un pago programado contra las cuentas y sobres actuales. */
-export function checkSchedule(schedule: ScheduledPayment, accounts: readonly Account[], envelopes: readonly Envelope[]): ScheduleIssue | null {
+/** Reglas de un pago programado contra las cuentas y categorías actuales. */
+export function checkSchedule(schedule: ScheduledPayment, accounts: readonly Account[], categories: readonly Category[]): ScheduleIssue | null {
   const label = schedule.label.trim();
   if (!label || label.length > SCHEDULE_LABEL_MAX) return { field: "label", message: `Ponle un nombre (máximo ${SCHEDULE_LABEL_MAX} caracteres).` };
   if (!Number.isInteger(schedule.amountMinor) || schedule.amountMinor <= 0) return { field: "amountMinor", message: "Escribe un monto mayor que cero." };
@@ -115,8 +115,8 @@ export function checkSchedule(schedule: ScheduledPayment, accounts: readonly Acc
   }
   const account = accounts.find((candidate) => candidate.id === schedule.accountId);
   if (!account || account.archived) return { field: "accountId", message: "Elige con qué se paga." };
-  const envelope = envelopes.find((candidate) => candidate.id === schedule.envelopeId);
-  if (!envelope || envelope.archived) return { field: "envelopeId", message: "Elige de qué sobre sale." };
+  const category = categories.find((candidate) => candidate.id === schedule.categoryId);
+  if (!category || category.archived) return { field: "categoryId", message: "Elige la categoría." };
   if (!Number.isInteger(schedule.remindDaysBefore) || schedule.remindDaysBefore < 0 || schedule.remindDaysBefore > REMIND_DAYS_MAX) {
     return { field: "remindDaysBefore", message: `El aviso va de 0 a ${REMIND_DAYS_MAX} días antes.` };
   }
@@ -130,7 +130,7 @@ export function newSchedule(id: string, today: string, defaults: Partial<Schedul
     label: "",
     amountMinor: 0,
     variable: false,
-    envelopeId: "",
+    categoryId: "",
     accountId: "",
     frequency: "monthly",
     nextDate: toLocalIsoDate(addDays(parseLocalDate(today), 1)),

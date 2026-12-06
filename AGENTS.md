@@ -8,13 +8,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Ahorroxa — archivo de inicio
 
-Organizador de sobres de dinero (cash stuffing) personal y compartido: un libro
-en línea (MongoDB) para usuarios fijos (hoy: alejandro, edith y familia para la PC), con organizador 3D, reportes, pagos
+Libro de dinero personal y compartido: un libro en línea (MongoDB) para usuarios
+fijos (hoy: alejandro, edith y familia para la PC). **Efectivo y débito por
+separado**, categorías con tope semanal (solo una métrica), apartados (Ahorros) y
+lo que se debe en tarjetas reservado solo en el débito; reportes, pagos
 programados e importación de estados de cuenta. Lo que no se negocia es la
 arquitectura por capas y el sistema de diseño.
 
 Stack: Next 16 (App Router) · React 19 · TypeScript estricto · Tailwind v4 +
-shadcn/ui (Radix) · Redux Toolkit · Zod · Jest · pnpm · Three.js + GSAP ·
+shadcn/ui (Radix) · Redux Toolkit · Zod · Jest · pnpm ·
 MongoDB (driver oficial) · Dexie (solo para leer el libro viejo del navegador).
 
 ```bash
@@ -30,18 +32,17 @@ pnpm build                   # además detecta lo que tsc no (p. ej. server-only
 
 | Módulo | Para qué |
 |---|---|
-| **Espacio de trabajo** (`app/(app)/layout.tsx`, `features/workspace`) | La ventana: menú lateral por grupos, barra con ⌘K, avisos y usuario; sincroniza el libro cada 30 s; diálogos globales (registrar, mover, empezar) |
-| **Páginas** (`features/ledger/components/<página>`) | Resumen `/`, Movimientos (`/movimientos`, `/movimientos/importar`), Cuentas y tarjetas, Programados, Reportes, Ajustes |
-| **Sobres** (`/sobres`, `features/organizer-3d`) | Vista de lista (por defecto) con el detalle de cada sobre, o vista 3D opcional: carpeta, cajonera o archivador (Three.js + GSAP, se carga solo si se elige). `/organizer` redirige a `/sobres`. Guía: su `README.md` |
-| **Libro** (`features/ledger`) | Cuentas, sobres, movimientos, tarjetas, MSI, presupuestos, programados, reportes, importar/exportar y respaldo. Reglas en el servidor, datos en MongoDB. Guía: su `README.md` |
+| **Espacio de trabajo** (`app/(app)/layout.tsx`, `features/workspace`) | La ventana: menú lateral por grupos (escritorio) o barra de pestañas con el `+` en un hueco (teléfono), barra con ⌘K, avisos y usuario; sincroniza el libro cada 30 s; diálogos globales (registrar, empezar) |
+| **Páginas** (`features/ledger/components/<página>`) | Mi semana `/`, Movimientos (`/movimientos`, `/movimientos/importar`), Dinero `/dinero` (efectivo, débito, tarjetas y apartados; `/dinero/cuadrar` para cuadrar con lo contado), Categorías y topes `/categorias`, Programados, Reportes, Ajustes. `/sobres`, `/cuentas` y `/organizer` redirigen |
+| **Libro** (`features/ledger`) | Cuentas, categorías, apartados, movimientos, tarjetas, MSI, topes, programados, reportes, importar/exportar, respaldo y la migración del libro de sobres. Reglas en el servidor, datos en MongoDB. Guía: su `README.md` |
 | **Sesión** (`features/auth`, `core/auth`, `src/proxy.ts`) | Usuarios fijos en `AUTH_USERS` (sin registro), contraseñas scrypt, cookie firmada 60 días, freno de intentos. `proxy.ts` manda a `/login` sin sesión |
 | **Errores de los dispositivos** (`features/diagnostics`) | Cada navegador guarda sus errores en una outbox (localStorage) y los sube a Mongo (`client_errors`, se borran solos a los 90 días): lo de `reportError`, excepciones sin atrapar y cierres de golpe de la pestaña. Se ven en Ajustes → Errores desde cualquier dispositivo. Guía: su `README.md` |
 | **API propia** (`app/api/**`) | `auth/*`, `ledger/*`, `diagnostics/errors` (todas exigen sesión con `requireUser`) y `health` |
 | **Marca** | `src/app/icon.svg` (favicon e íconos de la app, de ahí salen los PNG y el `.ico` de `public/`), `AhorroxaMark` en la barra, `app/manifest.ts`, `NEXT_PUBLIC_APP_NAME` |
 
 Nombres internos que **no se renombran** aunque digan "aurora": la base
-IndexedDB `aurora-ledger` (de ahí se sube el libro viejo), el formato del
-respaldo y la clave `aurora.organizer-style`.
+IndexedDB `aurora-ledger` (de ahí se sube el libro viejo) y el formato de los
+respaldos de la versión de sobres (`app: "aurora-ledger"`, v1: se siguen importando, migrados).
 
 **Secretos:** `.env.local` nunca se sube (`.gitignore: .env*`). En el hosting se
 configuran las mismas variables. Si una contraseña de la base se filtra, cámbiala
@@ -65,7 +66,7 @@ src/app/          rutas delgadas · app/api/** = backend (Route Handlers)
 src/features/<x>/ un dominio: repositories → services → actions → slice/selector · domain · errors · components
 src/components/   UI sin dominio (ui/ = shadcn)
 src/core/         infraestructura: errors, logger, env, http (cliente y servidor), auth, db (Mongo), toast, alert
-src/components/shell/  la ventana sin dominio: AppShell, Sidebar, CommandPalette, Page/PageHeader, SegmentedControl, StatTile
+src/components/shell/  la ventana sin dominio: AppShell, Sidebar, BottomNav (teléfono), CommandPalette, Page/PageHeader, SegmentedControl, StatTile
 src/store/        Redux: loadingSlice, wrapper de thunks, middleware de errores
 ```
 
@@ -112,7 +113,7 @@ Especificación: **`.ia/context/sistema-diseno.md`**. En corto:
 | Variables de entorno | `core/env` (`publicEnv`; `serverEnv()` en `core/env/server`, se valida al primer uso) | `.env.example` |
 | Toasts y alertas notch | `core/toast`, `core/alert` | `core/toast/README.md` |
 | Thunks y estado de carga | `store/utils`, `store/loadingSelectors` | `features/ledger` |
-| Registrar/mover desde cualquier pantalla | `useLedgerActions()` de `features/ledger/components/shared/ledgerActions` | `features/ledger/README.md` |
+| Registrar o ver el detalle de un movimiento desde cualquier pantalla | `useLedgerActions()` (`openRecord`, `openMovement`) de `features/ledger/components/shared/ledgerActions` | `features/ledger/README.md` |
 
 ## 5. Convenciones
 

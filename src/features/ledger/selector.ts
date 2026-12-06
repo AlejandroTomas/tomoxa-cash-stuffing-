@@ -1,105 +1,91 @@
 import { createSelector } from "@reduxjs/toolkit";
 
+import { addDays, differenceInCalendarDays } from "date-fns";
 import type { RootState } from "@/store";
-import { computeBalances, moneyBreakdown, overdrawn, totalCash, unbackedDebt } from "./domain/balances";
-import { UNASSIGNED_ENVELOPE_ID } from "./domain/envelopes";
-import { budgetStatus, type BudgetStatus } from "./domain/budget";
-import { envelopePeriodSummary, type EnvelopePeriodSummary } from "./domain/envelopePeriod";
-import type { BudgetPeriod } from "./domain/types";
+import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
+import { sortAccounts } from "./domain/accounts";
+import { ledgerAlerts } from "./domain/alerts";
+import { accountPositions, computeBalances, moneyTotals, stashTotal } from "./domain/balances";
+import { budgetRange, budgetStatuses, periodSummary, previousRange } from "./domain/budget";
 import { cardSummaries } from "./domain/cards";
+import { activeSorted } from "./domain/categories";
 import { deferredByCard, installmentPlans } from "./domain/installments";
 import { scheduleStatuses } from "./domain/schedules";
-import { ledgerAlerts } from "./domain/alerts";
 import { detectRecurring } from "./domain/subscriptions";
+import type { BudgetPeriod } from "./domain/types";
 
 /** Lectores del libro. Todo lo derivado (saldos) se calcula en `domain/`, memorizado. */
 export const selectLedgerLoaded = (state: RootState) => state.ledger.loaded;
 /** Primera vez: hay que elegir cómo empezar el libro. */
 export const selectLedgerNeedsStart = (state: RootState) => state.ledger.needsStart;
 export const selectAccounts = (state: RootState) => state.ledger.accounts;
-export const selectEnvelopes = (state: RootState) => state.ledger.envelopes;
+export const selectCategories = (state: RootState) => state.ledger.categories;
+export const selectStashes = (state: RootState) => state.ledger.stashes;
 export const selectMovements = (state: RootState) => state.ledger.movements;
 export const selectLedgerSettings = (state: RootState) => state.ledger.settings;
 
-/** Sobres visibles en la carpeta (no archivados), en su orden. */
-export const selectActiveEnvelopes = createSelector(selectEnvelopes, (envelopes) =>
-  [...envelopes].filter((envelope) => !envelope.archived).sort((a, b) => a.order - b.order),
-);
+const today = (_state: RootState, day: string) => day;
 
-export const selectBalances = createSelector([selectAccounts, selectEnvelopes, selectMovements], (accounts, envelopes, movements) =>
-  computeBalances({ accounts, envelopes, movements }),
-);
+/** Cuentas activas: efectivo, débito y tarjetas, en ese orden. */
+export const selectActiveAccounts = createSelector(selectAccounts, (accounts) => sortAccounts(accounts.filter((account) => !account.archived)));
+/** Categorías activas, en su orden. */
+export const selectActiveCategories = createSelector(selectCategories, (categories) => activeSorted(categories));
+/** Apartados activos, en su orden. */
+export const selectActiveStashes = createSelector(selectStashes, (stashes) => activeSorted(stashes));
 
-/** Desglose de Disponible: tu dinero (por cuenta) = apartado en sobres + sin repartir. */
-export const selectMoneyBreakdown = createSelector([selectAccounts, selectBalances], (accounts, balances) => moneyBreakdown(accounts, balances, UNASSIGNED_ENVELOPE_ID));
+export const selectBalances = createSelector([selectAccounts, selectStashes, selectMovements], (accounts, stashes, movements) => computeBalances({ accounts, stashes, movements }));
 
 /** Compras a meses vigentes con su avance. `today` = "YYYY-MM-DD". */
-export const selectInstallmentPlans = createSelector(
-  [selectAccounts, selectMovements, selectBalances, (_state: RootState, today: string) => today],
-  (accounts, movements, balances, today) => installmentPlans(accounts, movements, balances.reversed, today),
+export const selectInstallmentPlans = createSelector([selectAccounts, selectMovements, selectBalances, today], (accounts, movements, balances, day) => installmentPlans(accounts, movements, balances.reversed, day));
+
+/** Cada cuenta de efectivo y débito con su desglose: libre, apartado y para tarjetas. `today` = "YYYY-MM-DD". */
+export const selectAccountPositions = createSelector([selectAccounts, selectBalances, selectInstallmentPlans], (accounts, balances, plans) => {
+  const positions = accountPositions(accounts, balances, deferredByCard(plans));
+  const order = new Map(sortAccounts(positions.map((position) => position.account)).map((account, index) => [account.id, index]));
+  return [...positions].sort((a, b) => (order.get(a.account.id) ?? 0) - (order.get(b.account.id) ?? 0));
+});
+
+/** Todo el efectivo y todo el débito, con lo libre de cada uno. */
+export const selectMoneyTotals = createSelector([selectAccountPositions, selectBalances], (positions, balances) => moneyTotals(positions, balances));
+
+/** Tarjetas con deuda, lo reservado, próximo corte y estado de cuenta. `today` = "YYYY-MM-DD". */
+export const selectCardSummaries = createSelector([selectAccounts, selectBalances, selectMovements, today], (accounts, balances, movements, day) => cardSummaries(accounts, balances, movements, day));
+
+/** Apartados activos con su total y cuánto hay en cada cuenta. */
+export const selectStashSummaries = createSelector([selectActiveStashes, selectBalances], (stashes, balances) =>
+  stashes.map((stash) => ({ stash, totalMinor: stashTotal(balances, stash.id), byAccount: balances.stashes[stash.id] ?? {} })),
 );
 
-/** Resumen para avisos: dinero real, sobregirado y deuda sin respaldo (sin las mensualidades que aún no tocan). `today` = "YYYY-MM-DD". */
-export const selectLedgerHealth = createSelector([selectBalances, selectAccounts, selectInstallmentPlans], (balances, accounts, plans) => ({
-  cash: totalCash(balances),
-  overdrawn: overdrawn(balances),
-  unbackedDebt: unbackedDebt(balances, accounts, deferredByCard(plans)),
-}));
-
-/** Tarjetas con deuda, reserva, deuda sin respaldo, próximo corte y estado de cuenta. `today` = "YYYY-MM-DD". */
-export const selectCardSummaries = createSelector(
-  [selectAccounts, selectBalances, selectMovements, (_state: RootState, today: string) => today],
-  (accounts, balances, movements, today) => cardSummaries(accounts, balances, movements, today),
+/** Cómo va el tope de cada categoría que lo tiene. `today` = "YYYY-MM-DD". */
+export const selectBudgetStatuses = createSelector([selectCategories, selectMovements, selectBalances, selectAccounts, selectLedgerSettings, today], (categories, movements, balances, accounts, settings, day) =>
+  budgetStatuses(categories, movements, balances.reversed, accounts, day, settings.weekStartsOn),
 );
 
-/** Presupuesto de cada sobre activo que lo tiene (id → estado del periodo actual). `today` = "YYYY-MM-DD". */
-export const selectBudgets = createSelector(
-  [selectActiveEnvelopes, selectBalances, selectMovements, selectLedgerSettings, (_state: RootState, today: string) => today],
-  (envelopes, balances, movements, settings, today) => {
-    const budgets: Record<string, BudgetStatus> = {};
-    for (const envelope of envelopes) {
-      const status = budgetStatus(envelope, balances.envelopes[envelope.id] ?? 0, movements, balances.reversed, today, settings.weekStartsOn);
-      if (status) budgets[envelope.id] = status;
-    }
-    return budgets;
+/** Lo gastado en el periodo que contiene `today` (y el anterior, para comparar). */
+export const selectPeriodSummary = createSelector(
+  [selectCategories, selectMovements, selectBalances, selectAccounts, selectLedgerSettings, today, (_state: RootState, _day: string, period: BudgetPeriod) => period],
+  (categories, movements, balances, accounts, settings, day, period) => {
+    const current = periodSummary(categories, movements, balances.reversed, accounts, budgetRange(day, period, settings.weekStartsOn), period);
+    const before = previousRange(day, period, settings.weekStartsOn);
+    const previous = periodSummary(categories, movements, balances.reversed, accounts, before, period);
+    // El periodo anterior hasta el mismo día (para comparar "a estas alturas", no contra el periodo completo).
+    const elapsed = differenceInCalendarDays(parseLocalDate(day), parseLocalDate(current.start));
+    const sameDay = toLocalIsoDate(addDays(parseLocalDate(before.start), elapsed));
+    const previousToDate = periodSummary(categories, movements, balances.reversed, accounts, { start: before.start, end: sameDay < before.end ? sameDay : before.end }, period);
+    return { current, previous, previousToDate };
   },
 );
 
-/** La cuenta del periodo (semana, quincena o mes que contiene `today`) de cada sobre activo. */
-export const selectEnvelopePeriods = createSelector(
-  [
-    selectActiveEnvelopes,
-    selectMovements,
-    selectAccounts,
-    selectBalances,
-    selectLedgerSettings,
-    (_state: RootState, today: string) => today,
-    (_state: RootState, _today: string, period: BudgetPeriod) => period,
-  ],
-  (envelopes, movements, accounts, balances, settings, today, period) => {
-    const context = { movements, accounts, reversed: balances.reversed, today, weekStartsOn: settings.weekStartsOn };
-    const summaries: Record<string, EnvelopePeriodSummary> = {};
-    for (const envelope of envelopes) summaries[envelope.id] = envelopePeriodSummary(envelope.id, period, context);
-    return summaries;
-  },
-);
-
-/** Pagos programados con su estado (por confirmar, pronto, después), del más próximo al más lejano. `today` = "YYYY-MM-DD". */
-export const selectScheduleStatuses = createSelector([selectLedgerSettings, (_state: RootState, today: string) => today], (settings, today) => scheduleStatuses(settings.scheduled, today));
+/** Pagos programados con su estado (por confirmar, pronto, después). `today` = "YYYY-MM-DD". */
+export const selectScheduleStatuses = createSelector([selectLedgerSettings, today], (settings, day) => scheduleStatuses(settings.scheduled, day));
 
 /** Gastos que se repiten en el historial y aún no son pagos programados. `today` = "YYYY-MM-DD". */
-export const selectRecurringSuggestions = createSelector(
-  [selectMovements, selectBalances, selectLedgerSettings, (_state: RootState, today: string) => today],
-  (movements, balances, settings, today) => detectRecurring(movements, balances.reversed, settings.scheduled, today),
+export const selectRecurringSuggestions = createSelector([selectMovements, selectBalances, selectLedgerSettings, today], (movements, balances, settings, day) =>
+  detectRecurring(movements, balances.reversed, settings.scheduled, day),
 );
 
-/** Sobres activos sobregirados con su saldo. */
-export const selectOverdrawnEnvelopes = createSelector([selectActiveEnvelopes, selectBalances], (envelopes, balances) =>
-  envelopes.filter((envelope) => (balances.envelopes[envelope.id] ?? 0) < 0).map((envelope) => ({ envelope, balance: balances.envelopes[envelope.id] ?? 0 })),
-);
-
-/** Todo lo pendiente (pagos, sobregiros, mensualidades, programados). `today` = "YYYY-MM-DD". */
+/** Todo lo pendiente (pagos de tarjeta, débito que no cubre, topes rebasados, programados). `today` = "YYYY-MM-DD". */
 export const selectLedgerAlerts = createSelector(
-  [(state: RootState, today: string) => selectCardSummaries(state, today), (state: RootState, today: string) => selectLedgerHealth(state, today), selectOverdrawnEnvelopes, (state: RootState, today: string) => selectScheduleStatuses(state, today)],
-  (cards, health, overdrawnList, schedules) => ledgerAlerts({ cards, unbackedDebt: health.unbackedDebt, overdrawn: overdrawnList, schedules }),
+  [(state: RootState, day: string) => selectCardSummaries(state, day), (state: RootState, day: string) => selectAccountPositions(state, day), (state: RootState, day: string) => selectBudgetStatuses(state, day), (state: RootState, day: string) => selectScheduleStatuses(state, day)],
+  (cards, positions, budgets, schedules) => ledgerAlerts({ cards, positions, budgets, schedules }),
 );

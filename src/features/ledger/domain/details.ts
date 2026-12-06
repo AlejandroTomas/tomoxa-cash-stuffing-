@@ -1,17 +1,19 @@
 import { parseLocalDate } from "@/utils/localDate";
-import { ACCOUNT_KIND_LABELS } from "./accounts";
+import { accountLabel } from "./accounts";
 import { isInstallmentPurchase } from "./balances";
 import { installmentAmount, installmentCutoffs } from "./installments";
 import { formatMinor } from "./money";
-import type { Account, Envelope, Movement, MovementKind } from "./types";
+import type { Account, Category, Movement, MovementKind, Stash } from "./types";
 
 /** Nombre de cada tipo de movimiento. */
 export const MOVEMENT_KIND_LABELS: Record<MovementKind, string> = {
   income: "Ingreso",
   expense: "Gasto",
-  assignment: "Mover",
-  accountTransfer: "Depósito/Retiro",
+  transfer: "Retiro o depósito",
   cardPayment: "Pago de tarjeta",
+  setAside: "Apartar",
+  release: "Sacar de apartado",
+  adjustment: "Ajuste de conteo",
   reversal: "Cancelación",
 };
 
@@ -23,70 +25,70 @@ export interface MovementDetail {
 
 export interface DetailContext {
   accounts: readonly Account[];
-  envelopes: readonly Envelope[];
+  categories: readonly Category[];
+  stashes: readonly Stash[];
   movements: readonly Movement[];
 }
 
 const dayFormat = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short" });
 const day = (iso: string) => dayFormat.format(parseLocalDate(iso)).replace(/\./g, "");
 
-/** "BBVA · débito"; si el nombre ya dice el tipo ("Efectivo"), solo el nombre. */
-export function accountLabel(account: Account | undefined): string {
-  if (!account) return "Cuenta desconocida";
-  const kind = ACCOUNT_KIND_LABELS[account.kind];
-  return account.name.toLocaleLowerCase("es") === kind.toLocaleLowerCase("es") ? account.name : `${account.name} · ${kind.toLocaleLowerCase("es")}`;
-}
-
 /** Partes de un pago dividido (incluida la propia), en el orden en que se registraron. */
-export const splitParts = (movement: Movement, movements: readonly Movement[]) =>
-  movement.splitId ? movements.filter((other) => other.splitId === movement.splitId) : [movement];
+export const splitParts = (movement: Movement, movements: readonly Movement[]) => (movement.splitId ? movements.filter((other) => other.splitId === movement.splitId) : [movement]);
 
-/** De dónde salió y a dónde fue el dinero, en palabras, para tickets y listas. */
-export function movementDetails(movement: Movement, { accounts, envelopes, movements }: DetailContext): MovementDetail[] {
+/** De dónde salió y a dónde fue el dinero, en palabras, para el detalle de un movimiento. */
+export function movementDetails(movement: Movement, { accounts, categories, stashes, movements }: DetailContext): MovementDetail[] {
   const account = (id?: string) => accountLabel(accounts.find((candidate) => candidate.id === id));
-  const envelope = (id?: string) => envelopes.find((candidate) => candidate.id === id)?.name ?? "Sobre desconocido";
+  const category = (id?: string) => categories.find((candidate) => candidate.id === id)?.name ?? "Sin categoría";
+  const stash = (id?: string) => stashes.find((candidate) => candidate.id === id)?.name ?? "Apartado desconocido";
   const details: MovementDetail[] = [];
   const add = (label: string, value: string) => details.push({ label, value });
 
   switch (movement.kind) {
     case "income":
       add("Entró a", account(movement.accountId));
-      add("Sobre", envelope(movement.envelopeId));
       break;
     case "expense": {
+      add("Categoría", category(movement.categoryId));
       const parts = splitParts(movement, movements);
       if (parts.length > 1) {
         add("Pago dividido", parts.map((part) => `${accounts.find((candidate) => candidate.id === part.accountId)?.name ?? "?"} ${formatMinor(part.amountMinor)}`).join(" + "));
       } else {
         add("Pagado con", account(movement.accountId));
       }
-      add("Sale del sobre", envelope(movement.envelopeId));
+      if (movement.stashId) add("Salió del apartado", stash(movement.stashId));
+      const paidWith = accounts.find((candidate) => candidate.id === movement.accountId);
       if (isInstallmentPurchase(movement)) {
         const months = movement.installments ?? 1;
-        const card = accounts.find((candidate) => candidate.id === movement.accountId)?.card;
         add("Meses sin intereses", `${months} × ${formatMinor(installmentAmount(movement.amountMinor, months, 1))}`);
-        if (card) add("Primera mensualidad", `corte del ${day(installmentCutoffs(movement.date, card.cutoffDay, 1)[0])}`);
-      } else if (parts.length === 1 && movement.reserveEnvelopeId) {
-        add("Apartado para pagarla en", envelope(movement.reserveEnvelopeId));
+        if (paidWith?.card) add("Primera mensualidad", `corte del ${day(installmentCutoffs(movement.date, paidWith.card.cutoffDay, 1)[0])}`);
+      } else if (parts.length === 1 && paidWith?.card) {
+        add("Se reserva en", account(paidWith.card.payFromAccountId));
       }
       break;
     }
-    case "assignment": {
-      add("De", envelope(movement.envelopeId));
-      add("A", envelope(movement.toEnvelopeId));
-      const purchase = movement.installmentOf ? movements.find((candidate) => candidate.id === movement.installmentOf) : undefined;
-      if (purchase) add("Mensualidad", `${movement.installmentNumber} de ${purchase.installments} · ${purchase.concept}`);
-      break;
-    }
-    case "accountTransfer":
+    case "transfer":
       add("Sale de", account(movement.accountId));
       add("Entra a", account(movement.toAccountId));
       break;
     case "cardPayment":
       add("Pagado desde", account(movement.accountId));
       add("Tarjeta", accounts.find((candidate) => candidate.id === movement.toAccountId)?.name ?? "Tarjeta desconocida");
-      if (movement.reserveEnvelopeId) add("Usa lo apartado en", envelope(movement.reserveEnvelopeId));
       break;
+    case "setAside":
+      add("De lo libre en", account(movement.accountId));
+      add("Al apartado", stash(movement.stashId));
+      break;
+    case "release":
+      add("Del apartado", stash(movement.stashId));
+      add("Vuelve libre a", account(movement.accountId));
+      break;
+    case "adjustment": {
+      const target = accounts.find((candidate) => candidate.id === movement.accountId);
+      add(target?.kind === "credit" ? "Deuda de" : "En", account(movement.accountId));
+      add("Ajuste", target?.kind === "credit" ? (movement.direction === "down" ? "Debías menos" : "Debías más") : movement.direction === "down" ? "Había menos" : "Había más");
+      break;
+    }
     case "reversal": {
       const original = movements.find((candidate) => candidate.id === movement.reversalOf);
       add("Cancela", original ? `${original.concept} (${day(original.date)})` : "Movimiento desconocido");

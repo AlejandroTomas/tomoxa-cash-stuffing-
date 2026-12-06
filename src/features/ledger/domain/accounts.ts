@@ -1,11 +1,10 @@
-import type { Balances } from "./balances";
+import { stashedIn, type Balances } from "./balances";
 import { checkCardSettings } from "./cards";
-import { ENVELOPE_NAME_MAX } from "./envelopes";
-import type { Account, AccountKind, Envelope, LedgerSettings } from "./types";
+import type { Account, AccountKind, LedgerSettings } from "./types";
 
 /**
- * Cuentas: varias de débito, efectivo y tarjetas de crédito. Cada tarjeta tiene
- * su propio sobre de reserva, que se crea con ella y se archiva con ella.
+ * Cuentas: efectivo, débito y tarjetas de crédito. Cada tarjeta dice con qué
+ * débito se paga: lo que se debe se reserva ahí solo.
  */
 
 export const ACCOUNT_NAME_MAX = 24;
@@ -21,11 +20,12 @@ export interface AccountInput {
   /** Solo tarjetas. */
   cutoffDay?: number;
   paymentDays?: number;
+  payFromAccountId?: string;
 }
 
 export interface AccountIssue {
   code: "INVALID_NAME" | "NAME_TAKEN" | "INVALID_SETTINGS" | "PROTECTED" | "NOT_EMPTY" | "IN_USE";
-  field: "name" | "cutoffDay" | "paymentDays" | "form";
+  field: "name" | "cutoffDay" | "paymentDays" | "payFromAccountId" | "form";
   message: string;
 }
 
@@ -41,32 +41,29 @@ export function checkAccount(input: AccountInput, accounts: readonly Account[]):
   if (input.kind === "credit") {
     const issue = checkCardSettings({ cutoffDay: input.cutoffDay ?? 0, paymentDays: input.paymentDays ?? 0 });
     if (issue) return { code: "INVALID_SETTINGS", field: issue.field as AccountIssue["field"], message: issue.message };
+    const payFrom = accounts.find((account) => account.id === input.payFromAccountId);
+    if (!payFrom || payFrom.archived || payFrom.kind !== "debit") return { code: "INVALID_SETTINGS", field: "payFromAccountId", message: "Elige la cuenta de débito con la que la pagas." };
   }
   return null;
 }
 
 /**
- * Nombre del sobre de reserva de una tarjeta nueva: el de la tarjeta, o "TDC …"
- * si ya hay un sobre activo que se llama igual. `null` si ninguno está libre.
- */
-export function reserveEnvelopeName(cardName: string, envelopes: readonly Envelope[]): string | null {
-  const taken = new Set(envelopes.filter((envelope) => !envelope.archived).map((envelope) => normalize(envelope.name)));
-  const candidates = [cardName.trim(), `TDC ${cardName.trim()}`].map((name) => name.slice(0, ENVELOPE_NAME_MAX).trim());
-  return candidates.find((name) => !taken.has(normalize(name))) ?? null;
-}
-
-/**
- * Archivar: solo vacía (sin saldo o sin deuda ni reserva), sin ingresos
- * recurrentes que la usen, y siempre debe quedar una cuenta de débito o efectivo.
+ * Archivar: solo vacía (sin saldo ni apartados, o una tarjeta sin deuda), que
+ * no pague ninguna tarjeta ni reciba ingresos recurrentes, y siempre debe
+ * quedar una cuenta de débito o efectivo.
  */
 export function checkArchiveAccount(account: Account, accounts: readonly Account[], balances: Balances, settings: LedgerSettings): AccountIssue | null {
+  if (settings.scheduled.some((schedule) => schedule.accountId === account.id)) {
+    return { code: "IN_USE", field: "form", message: "Un pago programado usa esta cuenta: cámbialo en Programados primero." };
+  }
   if (account.kind === "credit") {
     if ((balances.debt[account.id] ?? 0) !== 0) return { code: "NOT_EMPTY", field: "form", message: `Primero liquida ${account.name}: solo se archivan tarjetas sin deuda.` };
-    const reserve = account.card ? (balances.envelopes[account.card.reserveEnvelopeId] ?? 0) : 0;
-    if (reserve !== 0) return { code: "NOT_EMPTY", field: "form", message: "Su sobre de reserva tiene dinero: muévelo a otro sobre antes de archivarla." };
     return null;
   }
-  if ((balances.accounts[account.id] ?? 0) !== 0) return { code: "NOT_EMPTY", field: "form", message: `Primero pasa el dinero de ${account.name} a otra cuenta (Depósito/Retiro).` };
+  if ((balances.accounts[account.id] ?? 0) !== 0) return { code: "NOT_EMPTY", field: "form", message: `Primero pasa el dinero de ${account.name} a otra cuenta (Retiro o depósito).` };
+  if (stashedIn(balances, account.id) !== 0) return { code: "NOT_EMPTY", field: "form", message: "Tiene dinero apartado: sácalo del apartado antes de archivarla." };
+  const card = accounts.find((other) => !other.archived && other.card?.payFromAccountId === account.id);
+  if (card) return { code: "IN_USE", field: "form", message: `${card.name} se paga con esta cuenta: cámbiala en la tarjeta primero.` };
   if (!accounts.some((other) => other.id !== account.id && !other.archived && other.kind !== "credit")) {
     return { code: "PROTECTED", field: "form", message: "Necesitas al menos una cuenta de débito o efectivo." };
   }
@@ -76,5 +73,15 @@ export function checkArchiveAccount(account: Account, accounts: readonly Account
   return null;
 }
 
-/** Colores de los sobres de reserva de tarjetas nuevas (se reparten en orden). */
-export { CARD_RESERVE_COLORS } from "./palette";
+/** "BBVA · débito"; si el nombre ya dice el tipo ("Efectivo"), solo el nombre. */
+export function accountLabel(account: Account | undefined): string {
+  if (!account) return "Cuenta desconocida";
+  const kind = ACCOUNT_KIND_LABELS[account.kind];
+  return account.name.toLocaleLowerCase("es") === kind.toLocaleLowerCase("es") ? account.name : `${account.name} · ${kind.toLocaleLowerCase("es")}`;
+}
+
+/** Orden para mostrar: efectivo, débito, tarjetas. */
+export const ACCOUNT_KIND_ORDER: Record<AccountKind, number> = { cash: 0, debit: 1, credit: 2 };
+
+export const sortAccounts = <T extends Account>(accounts: readonly T[]): T[] =>
+  [...accounts].sort((a, b) => ACCOUNT_KIND_ORDER[a.kind] - ACCOUNT_KIND_ORDER[b.kind] || a.name.localeCompare(b.name, "es"));

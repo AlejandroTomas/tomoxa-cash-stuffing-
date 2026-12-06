@@ -1,6 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
 import { parseLocalDate, toLocalIsoDate } from "@/utils/localDate";
-import { UNASSIGNED_ENVELOPE_ID } from "./envelopes";
 import { normalizeConcept } from "./reports";
 import type { AccountKind, Movement } from "./types";
 import { CONCEPT_MAX, type MovementDraft } from "./validation";
@@ -211,13 +210,13 @@ export function findDuplicate(row: StatementRow, accountId: string, movements: r
   );
 }
 
-/** El sobre del gasto más reciente con el mismo concepto (para proponerlo). */
-export function suggestEnvelope(concept: string, movements: readonly Movement[], activeEnvelopeIds: ReadonlySet<string>): string | undefined {
+/** La categoría del gasto más reciente con el mismo concepto (para proponerla). */
+export function suggestCategory(concept: string, movements: readonly Movement[], activeCategoryIds: ReadonlySet<string>): string | undefined {
   const key = normalizeConcept(concept);
   if (!key) return undefined;
   for (let index = movements.length - 1; index >= 0; index--) {
     const movement = movements[index];
-    if (movement.kind === "expense" && movement.envelopeId && activeEnvelopeIds.has(movement.envelopeId) && normalizeConcept(movement.concept) === key) return movement.envelopeId;
+    if (movement.kind === "expense" && movement.categoryId && activeCategoryIds.has(movement.categoryId) && normalizeConcept(movement.concept) === key) return movement.categoryId;
   }
   return undefined;
 }
@@ -226,8 +225,8 @@ export function suggestEnvelope(concept: string, movements: readonly Movement[],
 export const importable = (row: StatementRow, kind: AccountKind) => row.direction === "out" || kind !== "credit";
 
 /** El movimiento que registra un renglón elegido. */
-export function statementDraft(row: StatementRow, accountId: string, envelopeId: string): MovementDraft {
+export function statementDraft(row: StatementRow, accountId: string, categoryId: string): MovementDraft {
   return row.direction === "out"
-    ? { kind: "expense", date: row.date, concept: row.concept, amountMinor: row.amountMinor, accountId, envelopeId }
-    : { kind: "income", date: row.date, concept: row.concept, amountMinor: row.amountMinor, accountId, envelopeId: UNASSIGNED_ENVELOPE_ID };
+    ? { kind: "expense", date: row.date, concept: row.concept, amountMinor: row.amountMinor, accountId, categoryId }
+    : { kind: "income", date: row.date, concept: row.concept, amountMinor: row.amountMinor, accountId };
 }

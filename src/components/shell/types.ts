@@ -4,6 +4,8 @@ import type { LucideIcon } from "lucide-react";
 export interface NavItem {
   href: string;
   label: string;
+  /** Nombre corto para la barra inferior del teléfono ("Dinero"). */
+  shortLabel?: string;
   icon: LucideIcon;
   /** Número de pendientes (punto con cifra). */
   badge?: number;

@@ -1,13 +1,12 @@
-import { parseLocalDate } from "@/utils/localDate";
 import { isInstallmentPurchase } from "./balances";
 import { cutoffDateIn, statementPeriodFor } from "./statement";
+import { parseLocalDate } from "@/utils/localDate";
 import type { Account, CardSettings, Movement } from "./types";
 
 /**
- * Compras a meses sin intereses. La compra sube la deuda completa, pero el sobre
- * no se toca de golpe: cada mes se aparta una mensualidad (un `assignment` del
- * sobre a la reserva de la tarjeta con `installmentOf`). El banco cobra una
- * mensualidad en cada corte, empezando por el corte del periodo de la compra.
+ * Compras a meses sin intereses. La compra sube la deuda completa, pero en el
+ * débito solo se reserva lo que ya se cobró en un corte: cada corte cobra una
+ * mensualidad, empezando por el corte del periodo de la compra.
  */
 
 /** Plazos que se ofrecen al registrar. */
@@ -46,32 +45,17 @@ export interface InstallmentPlan {
   months: number;
   /** Mensualidades ya cobradas en un corte (corte ≤ hoy). */
   billed: number;
-  /** Números de mensualidad ya apartados (sin los cancelados). */
-  setAside: number[];
-  /** Próxima mensualidad por apartar; `null` si ya se apartaron todas. */
+  /** Próxima mensualidad por cobrar; `null` si ya se cobraron todas. */
   next: Installment | null;
-  /** Ya toca apartarla: su corte es el del periodo actual o ya pasó. */
-  nextDue: boolean;
-  /** Lo que falta apartar de la compra. */
-  remainingMinor: number;
-  /** Deuda que todavía no toca apartar (mensualidades sin cobrar ni apartar). */
+  /** Lo que todavía no se cobra (no se reserva en el débito hasta su corte). */
   deferredMinor: number;
 }
 
-/** Mensualidades apartadas de cada compra (id de la compra → números), sin cancelados. */
-export function setAsideByPurchase(movements: readonly Movement[], reversed: Readonly<Record<string, string>>): Map<string, number[]> {
-  const byPurchase = new Map<string, number[]>();
-  for (const movement of movements) {
-    if (movement.kind !== "assignment" || !movement.installmentOf || reversed[movement.id]) continue;
-    byPurchase.set(movement.installmentOf, [...(byPurchase.get(movement.installmentOf) ?? []), movement.installmentNumber ?? 0]);
-  }
-  return byPurchase;
-}
+const isCard = (account: Account): account is Account & { card: CardSettings } => account.kind === "credit" && Boolean(account.card);
 
-/** Compras a meses vigentes (no canceladas) con su avance a `today`. */
+/** Compras a meses vigentes (no canceladas, con mensualidades por cobrar o recién terminadas) a `today`. */
 export function installmentPlans(accounts: readonly Account[], movements: readonly Movement[], reversed: Readonly<Record<string, string>>, today: string): InstallmentPlan[] {
-  const cards = new Map(accounts.filter((account): account is Account & { card: CardSettings } => account.kind === "credit" && Boolean(account.card)).map((account) => [account.id, account]));
-  const setAsideMap = setAsideByPurchase(movements, reversed);
+  const cards = new Map(accounts.filter(isCard).map((account) => [account.id, account]));
   const plans: InstallmentPlan[] = [];
   for (const purchase of movements) {
     if (!isInstallmentPurchase(purchase) || reversed[purchase.id]) continue;
@@ -80,27 +64,22 @@ export function installmentPlans(accounts: readonly Account[], movements: readon
     const months = purchase.installments ?? 1;
     const { cutoffDay, paymentDays } = account.card;
     const cutoffs = installmentCutoffs(purchase.date, cutoffDay, months);
-    const setAside = [...(setAsideMap.get(purchase.id) ?? [])].sort((a, b) => a - b);
+    const billed = cutoffs.filter((cutoff) => cutoff <= today).length;
     const amount = (n: number) => installmentAmount(purchase.amountMinor, months, n);
-    const nextNumber = cutoffs.findIndex((_, index) => !setAside.includes(index + 1)) + 1;
-    const next = nextNumber > 0 ? { number: nextNumber, amountMinor: amount(nextNumber), cutoff: cutoffs[nextNumber - 1], due: statementPeriodFor(cutoffs[nextNumber - 1], cutoffDay, paymentDays).due } : null;
-    const currentCutoff = statementPeriodFor(today, cutoffDay, paymentDays).cutoff;
+    const next = billed < months ? { number: billed + 1, amountMinor: amount(billed + 1), cutoff: cutoffs[billed], due: statementPeriodFor(cutoffs[billed], cutoffDay, paymentDays).due } : null;
     plans.push({
       purchase,
       account,
       months,
-      billed: cutoffs.filter((cutoff) => cutoff <= today).length,
-      setAside,
+      billed,
       next,
-      nextDue: Boolean(next && next.cutoff <= currentCutoff),
-      remainingMinor: purchase.amountMinor - setAside.reduce((sum, n) => sum + amount(n), 0),
-      deferredMinor: cutoffs.reduce((sum, cutoff, index) => (cutoff > today && !setAside.includes(index + 1) ? sum + amount(index + 1) : sum), 0),
+      deferredMinor: cutoffs.reduce((sum, cutoff, index) => (cutoff > today ? sum + amount(index + 1) : sum), 0),
     });
   }
   return plans;
 }
 
-/** Deuda a meses que todavía no toca apartar, por tarjeta. */
+/** Deuda a meses que todavía no se cobra, por tarjeta. */
 export function deferredByCard(plans: readonly InstallmentPlan[]): Record<string, number> {
   const deferred: Record<string, number> = {};
   for (const plan of plans) deferred[plan.account.id] = (deferred[plan.account.id] ?? 0) + plan.deferredMinor;

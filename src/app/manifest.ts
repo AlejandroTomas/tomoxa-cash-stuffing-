@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: publicEnv.NEXT_PUBLIC_APP_NAME,
     short_name: "Ahorroxa",
-    description: "Tus sobres de dinero en un organizador 3D: carpeta, cajonera o archivador.",
+    description: "Tu efectivo y tu débito por separado, tus topes de la semana y lo que debes en tarjetas.",
     start_url: "/",
     scope: "/",
     display: "standalone",

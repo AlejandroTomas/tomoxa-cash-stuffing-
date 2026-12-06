@@ -4,33 +4,29 @@ import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { ArrowLeftRight, CalendarClock, ChartColumn, CreditCard, FileUp, FolderOpen, Landmark, LayoutDashboard, LogOut, Moon, Plus, Receipt, Repeat, Settings, Sun, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, ChartColumn, CreditCard, FileUp, Landmark, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Repeat, Scale, Settings, Shapes, Sun, Wallet } from "lucide-react";
 import { AhorroxaMark } from "@/components/brand/AhorroxaMark";
 import { AppShell } from "@/components/shell/AppShell";
 import type { PaletteItem } from "@/components/shell/types";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/core/toast";
 import { logout } from "@/features/auth/authSlice";
 import { selectSessionUser } from "@/features/auth/selector";
 import { usePaymentReminders } from "@/features/ledger/components/PaymentReminders";
 import { RecordMovementDialog, type RecordDefaults } from "@/features/ledger/components/RecordMovementDialog";
-import { LedgerActionsContext, type LedgerActions, type MoveProposal } from "@/features/ledger/components/shared/ledgerActions";
+import { MovementDetailsSheet } from "@/features/ledger/components/shared/MovementDetailsSheet";
+import { LedgerActionsContext, type LedgerActions } from "@/features/ledger/components/shared/ledgerActions";
 import { StartDialog } from "@/features/ledger/components/shared/StartDialog";
-import { formatMinor } from "@/features/ledger/domain/money";
 import { selectLedgerAlerts } from "@/features/ledger/selector";
-import { MoveMoneyDialog } from "@/features/organizer-3d/components/MoveMoneyDialog";
-import { useLedgerData } from "@/features/organizer-3d/components/useLedgerData";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
 import { AlertsMenu } from "./AlertsMenu";
-import { navigation } from "./navigation";
+import { MOBILE_TABS, navigation } from "./navigation";
 import { UserMenu } from "./UserMenu";
 import { useLedgerSync } from "./useLedgerSync";
 
 /**
  * El espacio de trabajo: la ventana (menú, barra, paleta ⌘K) con los datos del
  * libro compartido, la sincronización entre dispositivos, los avisos y los
- * diálogos globales (registrar, mover dinero, cómo empezar).
+ * diálogos globales (registrar y cómo empezar).
  */
 export function Workspace({ children }: { children: ReactNode }) {
   useLedgerSync();
@@ -41,11 +37,9 @@ export function Workspace({ children }: { children: ReactNode }) {
   const today = useToday();
   const user = useAppSelector(selectSessionUser);
   const alerts = useAppSelector((state) => selectLedgerAlerts(state, today));
-  const { envelopes, checkDraft, record } = useLedgerData();
-
   const [recordOpen, setRecordOpen] = useState(false);
   const [recordDefaults, setRecordDefaults] = useState<RecordDefaults>({});
-  const [move, setMove] = useState<MoveProposal | null>(null);
+  const [movementId, setMovementId] = useState<string | null>(null);
 
   const actions = useMemo<LedgerActions>(
     () => ({
@@ -53,23 +47,25 @@ export function Workspace({ children }: { children: ReactNode }) {
         setRecordDefaults(defaults);
         setRecordOpen(true);
       },
-      openMove: (proposal = {}) => setMove(proposal),
+      openMovement: setMovementId,
     }),
     [],
   );
 
   const badges = {
-    accounts: alerts.filter((alert) => alert.href === "/cuentas").length,
+    money: alerts.filter((alert) => alert.href === "/dinero").length,
+    categories: alerts.filter((alert) => alert.href === "/categorias").length,
     scheduled: alerts.filter((alert) => alert.href === "/programados" && alert.tone !== "info").length,
   };
   const sections = navigation(badges);
 
   const palette: PaletteItem[] = [
-    { id: "record-expense", group: "Acciones", label: "Registrar gasto", description: "Con débito, efectivo o tarjeta (también a meses o dividido)", icon: Receipt, keywords: "gasto compra pagar", run: () => actions.openRecord({ kind: "expense" }) },
-    { id: "record-income", group: "Acciones", label: "Registrar ingreso", description: "Nómina, depósito o efectivo que entra", icon: Wallet, keywords: "ingreso nomina sueldo", run: () => actions.openRecord({ kind: "income" }) },
-    { id: "move", group: "Acciones", label: "Mover dinero entre sobres", description: "Apartar o reacomodar", icon: ArrowLeftRight, keywords: "asignar apartar sobre", run: () => actions.openMove() },
+    { id: "record-expense", group: "Acciones", label: "Registrar gasto", description: "Con efectivo, débito o tarjeta (también a meses o dividido)", icon: Receipt, keywords: "gasto compra pagar", run: () => actions.openRecord({ kind: "expense" }) },
+    { id: "record-income", group: "Acciones", label: "Registrar ingreso", description: "Nómina o efectivo que entra", icon: Wallet, keywords: "ingreso nomina sueldo", run: () => actions.openRecord({ kind: "income" }) },
+    { id: "transfer", group: "Acciones", label: "Retiro o depósito", description: "Entre débito y efectivo", icon: Landmark, keywords: "cajero retiro deposito", run: () => actions.openRecord({ kind: "transfer" }) },
     { id: "pay-card", group: "Acciones", label: "Pagar tarjeta", icon: CreditCard, keywords: "tarjeta credito pago", run: () => actions.openRecord({ kind: "cardPayment" }) },
-    { id: "transfer", group: "Acciones", label: "Depósito o retiro", description: "Entre débito y efectivo", icon: Landmark, keywords: "cajero retiro deposito", run: () => actions.openRecord({ kind: "accountTransfer" }) },
+    { id: "set-aside", group: "Acciones", label: "Apartar dinero", description: "Ahorros y otros apartados, en efectivo o débito", icon: PiggyBank, keywords: "ahorro apartar guardar", run: () => actions.openRecord({ kind: "setAside" }) },
+    { id: "reconcile", group: "Acciones", label: "Cuadrar mi dinero", description: "Cuenta lo real y la app se ajusta (sin borrar historial)", icon: Scale, keywords: "cuadrar contar ajustar conteo cero", run: () => router.push("/dinero/cuadrar") },
     { id: "import", group: "Acciones", label: "Importar estado de cuenta", description: "CSV de tu banco", icon: FileUp, keywords: "csv banco importar", run: () => router.push("/movimientos/importar") },
     { id: "schedule", group: "Acciones", label: "Nuevo pago programado", description: "Renta, servicios, suscripciones", icon: Repeat, keywords: "recurrente suscripcion", run: () => router.push("/programados?nuevo=1") },
     {
@@ -95,17 +91,15 @@ export function Workspace({ children }: { children: ReactNode }) {
       },
     },
     ...[
-      { href: "/", label: "Resumen", icon: LayoutDashboard },
-      { href: "/sobres", label: "Sobres", icon: FolderOpen },
+      { href: "/", label: "Mi semana", icon: LayoutDashboard },
       { href: "/movimientos", label: "Movimientos", icon: ArrowLeftRight },
-      { href: "/cuentas", label: "Cuentas y tarjetas", icon: Landmark },
+      { href: "/dinero", label: "Efectivo, débito y tarjetas", icon: Wallet },
+      { href: "/categorias", label: "Categorías y topes", icon: Shapes },
       { href: "/programados", label: "Programados", icon: CalendarClock },
       { href: "/reportes", label: "Reportes", icon: ChartColumn },
       { href: "/ajustes", label: "Ajustes", icon: Settings },
     ].map(({ href, label, icon }): PaletteItem => ({ id: `go:${href}`, group: "Ir a", label, icon, run: () => router.push(href) })),
   ];
-
-  const name = (id?: string) => envelopes.find((envelope) => envelope.id === id)?.name ?? "";
 
   return (
     <LedgerActionsContext.Provider value={actions}>
@@ -124,32 +118,16 @@ export function Workspace({ children }: { children: ReactNode }) {
             <UserMenu user={user} />
           </>
         }
-        fab={
-          <Button size="icon" className="size-14 rounded-full shadow-float" aria-label="Registrar movimiento" onClick={() => actions.openRecord()}>
-            <Plus className="size-6" />
-          </Button>
-        }
+        mobileNav={{
+          tabs: MOBILE_TABS,
+          action: { label: "Registrar", ariaLabel: "Registrar gasto", icon: Plus, onClick: () => actions.openRecord({ kind: "expense" }) },
+        }}
       >
         {children}
       </AppShell>
       <StartDialog />
       <RecordMovementDialog open={recordOpen} onOpenChange={setRecordOpen} defaults={recordDefaults} />
-      {envelopes.length > 0 && (
-        <MoveMoneyDialog
-          open={move !== null}
-          onOpenChange={(open) => !open && setMove(null)}
-          envelopes={envelopes}
-          defaultFrom={move?.from ?? envelopes[0].id}
-          defaultTo={move?.to}
-          defaultAmountMinor={move?.amountMinor}
-          checkDraft={checkDraft}
-          onConfirm={(draft) => {
-            void record(draft)
-              .then(() => toast.success(`Moviste ${formatMinor(draft.amountMinor)} de ${name(draft.envelopeId)} a ${name(draft.toEnvelopeId)}.`))
-              .catch(() => undefined);
-          }}
-        />
-      )}
+      <MovementDetailsSheet movementId={movementId} onOpenChange={(open) => !open && setMovementId(null)} />
     </LedgerActionsContext.Provider>
   );
 }

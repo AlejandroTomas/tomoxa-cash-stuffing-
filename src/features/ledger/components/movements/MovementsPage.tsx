@@ -15,21 +15,20 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/core/toast";
 import { selectMemberNames } from "@/features/auth/selector";
-import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
+import { useAppSelector } from "@/hooks/useReduxHooks";
 import { useToday } from "@/hooks/useToday";
+import { Amount } from "@/components/figures/Amount";
 import { cn } from "@/lib/utils";
 import { downloadText } from "@/utils/download";
-import { showDialog } from "@/utils/dialogService";
 import { movementsCsv, movementsFileName } from "../../domain/exportCsv";
 import { splitParts } from "../../domain/details";
-import { formatMinor } from "../../domain/money";
 import { lastMonths, monthLabel, monthOf, normalizeConcept } from "../../domain/reports";
-import type { Movement, MovementKind } from "../../domain/types";
-import { cancelMovement } from "../../ledgerSlice";
-import { selectAccounts, selectBalances, selectEnvelopes, selectMovements } from "../../selector";
+import type { MovementKind } from "../../domain/types";
+import { selectAccounts, selectBalances, selectCategories, selectMovements, selectStashes } from "../../selector";
 import { formatDay, MOVEMENT_LABELS } from "../format";
 import { useLedgerActions } from "../shared/ledgerActions";
-import { movementRoute, movementTotal, MovementRow, type MovementNames } from "../shared/MovementRow";
+import { dayHeading, groupByDay, MovementIcon, movementRoute, MovementRow, movementSign, movementTotal, showsPlus, type MovementNames } from "../shared/MovementRow";
+import { useCancelMovement } from "../shared/useCancelMovement";
 
 const ALL = "all";
 const PAGE = 60;
@@ -38,39 +37,40 @@ const KIND_FILTERS: { value: MovementKind | typeof ALL; label: string }[] = [
   { value: ALL, label: "Todos" },
   { value: "expense", label: "Gastos" },
   { value: "income", label: "Ingresos" },
-  { value: "assignment", label: "Entre sobres" },
+  { value: "transfer", label: "Retiros y depósitos" },
   { value: "cardPayment", label: "Pagos de tarjeta" },
-  { value: "accountTransfer", label: "Depósitos/retiros" },
+  { value: "setAside", label: "Apartados" },
+  { value: "adjustment", label: "Ajustes de conteo" },
 ];
 
 interface Filters {
   text: string;
   kind: string;
-  envelope: string;
+  category: string;
   account: string;
   month: string;
   member: string;
   cancelled: boolean;
 }
 
-const EMPTY: Filters = { text: "", kind: ALL, envelope: ALL, account: ALL, month: ALL, member: ALL, cancelled: false };
+const EMPTY: Filters = { text: "", kind: ALL, category: ALL, account: ALL, month: ALL, member: ALL, cancelled: false };
 
 /** Todos los movimientos del libro compartido con filtros, cancelar y exportar. */
 export function MovementsPage() {
-  const dispatch = useAppDispatch();
   const router = useRouter();
   const today = useToday();
-  const { openRecord } = useLedgerActions();
+  const { openRecord, openMovement } = useLedgerActions();
   const movements = useAppSelector(selectMovements);
   const accounts = useAppSelector(selectAccounts);
-  const envelopes = useAppSelector(selectEnvelopes);
+  const categories = useAppSelector(selectCategories);
+  const stashes = useAppSelector(selectStashes);
   const balances = useAppSelector(selectBalances);
   const members = useAppSelector(selectMemberNames);
   const params = useSearchParams();
-  // /movimientos?sobre=<id> (desde el detalle de un sobre) llega filtrado por ese sobre.
-  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, envelope: params.get("sobre") ?? ALL }));
+  // /movimientos?categoria=<id> llega filtrado por esa categoría.
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, category: params.get("categoria") ?? ALL }));
   const [limit, setLimit] = useState(PAGE);
-  const names: MovementNames = { accounts, envelopes, movements, members };
+  const names: MovementNames = { accounts, categories, stashes, movements, members };
   const set = (patch: Partial<Filters>) => {
     setFilters((current) => ({ ...current, ...patch }));
     setLimit(PAGE);
@@ -88,8 +88,8 @@ export function MovementsPage() {
       .filter((movement) => movement.kind !== "reversal")
       .filter((movement) => !movement.splitId || splitParts(movement, movements)[0].id === movement.id)
       .filter((movement) => filters.cancelled || !balances.reversed[movement.id])
-      .filter((movement) => filters.kind === ALL || movement.kind === filters.kind)
-      .filter((movement) => filters.envelope === ALL || movement.envelopeId === filters.envelope || movement.toEnvelopeId === filters.envelope)
+      .filter((movement) => filters.kind === ALL || movement.kind === filters.kind || (filters.kind === "setAside" && movement.kind === "release"))
+      .filter((movement) => filters.category === ALL || movement.categoryId === filters.category)
       .filter((movement) => filters.account === ALL || splitParts(movement, movements).some((part) => part.accountId === filters.account || part.toAccountId === filters.account))
       .filter((movement) => filters.month === ALL || monthOf(movement.date) === filters.month)
       .filter((movement) => filters.member === ALL || (movement.createdBy ?? "") === filters.member)
@@ -110,27 +110,15 @@ export function MovementsPage() {
 
   const exportCsv = () => {
     const ids = new Set(filtered.flatMap((movement) => splitParts(movement, movements).map((part) => part.id)));
-    downloadText(movementsFileName(today), movementsCsv(movements.filter((movement) => ids.has(movement.id)), balances.reversed, { accounts, envelopes, users: members }), "text/csv;charset=utf-8");
+    downloadText(movementsFileName(today), movementsCsv(movements.filter((movement) => ids.has(movement.id)), balances.reversed, { accounts, categories, stashes, users: members }), "text/csv;charset=utf-8");
     toast.success(`Exportaste ${ids.size} movimientos.`);
   };
 
-  const confirmCancel = (movement: Movement) =>
-    showDialog({
-      type: "question",
-      title: "¿Cancelar este movimiento?",
-      message: `${movement.concept} (${formatMinor(movementTotal(movement, movements))})${movement.splitId ? ", con todas sus formas de pago" : ""}. Se registra una cancelación con fecha de hoy y los saldos vuelven a como estaban; el original queda en el historial.`,
-      confirmText: "Cancelar movimiento",
-      cancelText: "No",
-      onConfirm: () => {
-        void dispatch(cancelMovement({ movementId: movement.id, date: today }))
-          .unwrap()
-          .then(() => toast.success(`Cancelado: ${movement.concept}.`))
-          .catch(() => undefined);
-      },
-    });
+  const confirmCancel = useCancelMovement();
 
   const active = JSON.stringify(filters) !== JSON.stringify(EMPTY);
   const shown = filtered.slice(0, limit);
+  const days = groupByDay(shown);
   const memberList = Object.entries(members);
 
   return (
@@ -152,7 +140,8 @@ export function MovementsPage() {
                 { label: "Exportar a CSV", icon: Download, onSelect: exportCsv, disabled: !filtered.length },
               ]}
             />
-            <Button className="rounded-lg" onClick={() => openRecord()}>
+            {/* En el teléfono está el botón de en medio de la barra inferior. */}
+            <Button className="hidden rounded-lg lg:inline-flex" onClick={() => openRecord()}>
               <Plus /> Registrar
             </Button>
           </>
@@ -174,7 +163,7 @@ export function MovementsPage() {
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             <FilterSelect label="Tipo" value={filters.kind} onChange={(kind) => set({ kind })} options={KIND_FILTERS.map(({ value, label }) => ({ value, label }))} />
             <FilterSelect label="Mes" value={filters.month} onChange={(month) => set({ month })} options={[{ value: ALL, label: "Todos" }, ...months.map((month) => ({ value: month, label: monthLabel(month, true) }))]} />
-            <FilterSelect label="Sobre" value={filters.envelope} onChange={(envelope) => set({ envelope })} options={[{ value: ALL, label: "Todos" }, ...envelopes.map((envelope) => ({ value: envelope.id, label: envelope.archived ? `${envelope.name} (archivado)` : envelope.name }))]} />
+            <FilterSelect label="Categoría" value={filters.category} onChange={(category) => set({ category })} options={[{ value: ALL, label: "Todas" }, ...categories.map((category) => ({ value: category.id, label: category.archived ? `${category.name} (archivada)` : category.name }))]} />
             <FilterSelect label="Cuenta" value={filters.account} onChange={(account) => set({ account })} options={[{ value: ALL, label: "Todas" }, ...accounts.map((account) => ({ value: account.id, label: account.name }))]} />
             {memberList.length > 1 && <FilterSelect label="Registró" value={filters.member} onChange={(member) => set({ member })} options={[{ value: ALL, label: "Cualquiera" }, ...memberList.map(([value, label]) => ({ value, label }))]} />}
             <div className="flex shrink-0 items-center gap-2 rounded-lg bg-fill px-3">
@@ -189,11 +178,24 @@ export function MovementsPage() {
               </Button>
             )}
           </div>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-            <span>{filtered.length} movimientos</span>
-            <span>Gastos {formatMinor(totals.expense)}</span>
-            <span>Ingresos {formatMinor(totals.income)}</span>
-          </p>
+          <dl className="grid grid-cols-3 gap-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">Movimientos</dt>
+              <dd className="cifra cifra-sm mt-1">{filtered.length}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Gastos</dt>
+              <dd className="mt-1">
+                <Amount minor={totals.expense} size="sm" />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Ingresos</dt>
+              <dd className="mt-1">
+                <Amount minor={totals.income} size="sm" className="text-success" />
+              </dd>
+            </div>
+          </dl>
         </div>
 
         {filtered.length === 0 ? (
@@ -217,21 +219,38 @@ export function MovementsPage() {
                   {shown.map((movement) => {
                     const cancelled = Boolean(balances.reversed[movement.id]);
                     return (
-                      <tr key={movement.id} className="group border-t border-divider hover:bg-fill/60">
+                      <tr key={movement.id} onClick={() => openMovement(movement.id)} className="group cursor-pointer border-t border-divider hover:bg-fill/60">
                         <td className="py-2.5 pl-5 whitespace-nowrap text-muted-foreground tabular-nums">{formatDay(movement.date)}</td>
                         <td className="max-w-0 py-2.5 pr-4">
-                          <p className={cn("truncate font-medium", cancelled && "text-muted-foreground line-through")}>{movement.concept}</p>
-                          <p className="truncate text-xs text-muted-foreground">{movementRoute(movement, names)}</p>
+                          <div className="flex items-center gap-3">
+                            <MovementIcon movement={movement} names={names} size="sm" />
+                            <div className="min-w-0">
+                              <p className={cn("truncate font-medium", cancelled && "text-muted-foreground line-through")}>{movement.concept}</p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {movement.kind === "expense" && `${categories.find((category) => category.id === movement.categoryId)?.name ?? "Sin categoría"} · `}
+                                {movementRoute(movement, names)}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">{cancelled ? "Cancelado" : MOVEMENT_LABELS[movement.kind]}</td>
                         <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">{movement.createdBy ? (members[movement.createdBy] ?? movement.createdBy) : "—"}</td>
-                        <td className={cn("py-2.5 pr-3 text-right font-semibold whitespace-nowrap tabular-nums", movement.kind === "income" && "text-success", cancelled && "text-muted-foreground line-through")}>
-                          {movement.kind === "income" ? "+" : movement.kind === "expense" ? "−" : ""}
-                          {formatMinor(movementTotal(movement, movements))}
+                        <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                          <Amount
+                            minor={movementTotal(movement, movements) * (movementSign(movement) || 1)}
+                            signed={showsPlus(movement)}
+                            size="sm"
+                            tone={cancelled ? "muted" : "default"}
+                            className={cn(cancelled && "line-through", movement.kind === "income" && !cancelled && "text-success")}
+                          />
                         </td>
                         <td className="py-2.5 pr-3">
                           {!cancelled && (
-                            <Button variant="ghost" size="icon-sm" aria-label={`Cancelar ${movement.concept}`} onClick={() => confirmCancel(movement)} className="rounded-lg text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-coarse:opacity-100">
+                            <Button variant="ghost" size="icon-sm" aria-label={`Cancelar ${movement.concept}`} onClick={(event) => {
+                                event.stopPropagation();
+                                confirmCancel(movement);
+                              }}
+                              className="rounded-lg text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-coarse:opacity-100">
                               <Undo2 />
                             </Button>
                           )}
@@ -242,24 +261,31 @@ export function MovementsPage() {
                 </tbody>
               </table>
             </div>
-            {/* Celular: lista. */}
-            <ul className="divide-y divide-divider px-4 md:hidden">
-              {shown.map((movement) => {
-                const cancelled = Boolean(balances.reversed[movement.id]);
+            {/* Celular: lista por día; tocar un movimiento abre su detalle (ahí se cancela). */}
+            <div className="md:hidden">
+              {days.map((day) => {
+                const spent = day.items.reduce((sum, movement) => (movement.kind === "expense" && !balances.reversed[movement.id] ? sum + movementTotal(movement, movements) : sum), 0);
                 return (
-                  <li key={movement.id} className="flex items-center gap-1">
-                    <div className="min-w-0 flex-1">
-                      <MovementRow movement={movement} names={names} cancelled={cancelled} />
+                  <section key={day.date} aria-label={dayHeading(day.date, today)}>
+                    <div className="flex items-baseline justify-between gap-3 bg-fill/70 px-4 py-2">
+                      <h2 className="text-[0.8125rem] font-semibold text-foreground">{dayHeading(day.date, today)}</h2>
+                      {spent > 0 && (
+                        <span className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+                          gastaste <Amount minor={spent} size="sm" tone="muted" className="[--cifra-size:1.05rem]" />
+                        </span>
+                      )}
                     </div>
-                    {!cancelled && (
-                      <Button variant="ghost" size="icon" aria-label={`Cancelar ${movement.concept}`} onClick={() => confirmCancel(movement)} className="shrink-0 rounded-lg text-muted-foreground">
-                        <Undo2 />
-                      </Button>
-                    )}
-                  </li>
+                    <ul className="divide-y divide-divider px-4">
+                      {day.items.map((movement) => (
+                        <li key={movement.id}>
+                          <MovementRow movement={movement} names={names} cancelled={Boolean(balances.reversed[movement.id])} showDate={false} onSelect={() => openMovement(movement.id)} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 );
               })}
-            </ul>
+            </div>
             {filtered.length > limit && (
               <div className="border-t border-divider p-3 text-center">
                 <Button variant="ghost" className="rounded-lg" onClick={() => setLimit((value) => value + PAGE)}>

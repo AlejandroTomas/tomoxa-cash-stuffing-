@@ -45,7 +45,7 @@ export function StartDialog() {
   const onFile = async (file: File | undefined) => {
     if (fileRef.current) fileRef.current.value = "";
     if (!file) return;
-    await run(async () => dispatch(importLedger(await file.text())).unwrap(), "Respaldo cargado. Tus sobres están listos.");
+    await run(async () => dispatch(importLedger(await file.text())).unwrap(), "Respaldo cargado. Tu libro está listo.");
   };
 
   return (
@@ -67,7 +67,7 @@ export function StartDialog() {
             <Choice
               icon={<CloudUpload />}
               title="Subir lo de este navegador"
-              text={`Encontramos ${local.envelopes} sobres y ${local.movements} movimientos guardados aquí. Súbelos para verlos en todos lados.`}
+              text={`Encontramos ${local.movements} movimientos guardados aquí. Súbelos para verlos en todos lados (tus sobres pasan a ser categorías).`}
               disabled={busy}
               primary
               onClick={() => void run(() => dispatch(uploadLocalLedger(new Date().toISOString())).unwrap(), "Listo: tu libro ya está en línea.")}
@@ -76,15 +76,15 @@ export function StartDialog() {
           <Choice
             icon={<Wallet />}
             title="Empezar de cero"
-            text="Solo Disponible en $0 para registrar tu primer ingreso. Después creas tus sobres."
+            text="Efectivo y débito en $0, categorías básicas y un apartado de Ahorros. Registra lo que tienes hoy como ingreso."
             disabled={busy}
             primary={!local}
-            onClick={() => void run(() => dispatch(startLedger("empty")).unwrap(), "Listo. Registra tu primer ingreso en Disponible.")}
+            onClick={() => void run(() => dispatch(startLedger("empty")).unwrap(), "Listo. Registra lo que tienes hoy en efectivo y en débito.")}
           />
           <Choice
             icon={<Sparkles />}
             title="Explorar con un ejemplo"
-            text="Unos meses de movimientos inventados. Puedes empezar de cero después en Ajustes."
+            text="Tres semanas de movimientos inventados. Puedes empezar de cero después en Ajustes."
             disabled={busy}
             onClick={() => void run(() => dispatch(startLedger("sample")).unwrap(), "Estos son datos de ejemplo. Juega con ellos sin miedo.")}
           />

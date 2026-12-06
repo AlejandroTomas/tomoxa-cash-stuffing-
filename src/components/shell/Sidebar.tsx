@@ -10,8 +10,6 @@ interface SidebarProps {
   pathname: string;
   brand: ReactNode;
   footer?: ReactNode;
-  /** Al navegar (en celular cierra la hoja). */
-  onNavigate?: () => void;
 }
 
 /**
@@ -19,7 +17,7 @@ interface SidebarProps {
  * entradas. La activa lleva relleno y un indicador de 2 px en el borde izquierdo,
  * siempre (también en las rutas hijas, p. ej. Movimientos → Importar).
  */
-export function Sidebar({ sections, pathname, brand, footer, onNavigate }: SidebarProps) {
+export function Sidebar({ sections, pathname, brand, footer }: SidebarProps) {
   const active = activeHref(sections, pathname);
   return (
     <div className="flex h-full flex-col">
@@ -35,7 +33,6 @@ export function Sidebar({ sections, pathname, brand, footer, onNavigate }: Sideb
                   <li key={href}>
                     <Link
                       href={href}
-                      onClick={onNavigate}
                       aria-current={current ? "page" : undefined}
                       className={cn(
                         "relative flex h-8 items-center gap-2.5 rounded-lg px-2 text-sm text-foreground outline-none transition-colors hover:bg-fill focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11 pointer-coarse:text-[0.95rem]",

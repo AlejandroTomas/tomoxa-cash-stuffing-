@@ -68,7 +68,7 @@ export function BackupSection() {
     const text = await file.text();
     replaceWith(
       "¿Reemplazar todo con este respaldo?",
-      `Se cambiarán los sobres, cuentas y movimientos del libro compartido (para todos) por los de "${file.name}". Si quieres conservar lo actual, descarga antes un respaldo.`,
+      `Se cambiarán las cuentas, categorías, apartados y movimientos del libro compartido (para todos) por los de "${file.name}". Si es un respaldo de la versión de sobres, se convierte solo. Si quieres conservar lo actual, descarga antes un respaldo.`,
       "Reemplazar",
       () => dispatch(importLedger(text)).unwrap(),
       "Respaldo importado.",
@@ -87,7 +87,7 @@ export function BackupSection() {
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-fill px-4 py-3 text-sm">
           <CloudUpload className="size-4 text-muted-foreground" aria-hidden="true" />
           <p className="min-w-0 flex-1">
-            En este navegador quedó tu libro de la versión anterior: <span className="font-medium tabular-nums">{local.envelopes} sobres y {local.movements} movimientos</span>.
+            En este navegador quedó tu libro de la versión anterior: <span className="font-medium tabular-nums">{local.movements} movimientos</span>.
           </p>
           <Button
             type="button"
@@ -96,7 +96,7 @@ export function BackupSection() {
             onClick={() =>
               replaceWith(
                 "¿Subir el libro de este navegador?",
-                `Se reemplazan los sobres, cuentas y movimientos del libro en línea (para todos) por los ${local.envelopes} sobres y ${local.movements} movimientos guardados aquí. Si ya registraste algo en línea, descarga antes un respaldo.`,
+                `Se reemplaza el libro en línea (para todos) por los ${local.movements} movimientos guardados aquí; sus sobres pasan a ser categorías. Si ya registraste algo en línea, descarga antes un respaldo.`,
                 "Subir y reemplazar",
                 () => dispatch(uploadLocalLedger(new Date().toISOString())).unwrap(),
                 "Listo: tu libro ya está en línea.",
@@ -123,10 +123,10 @@ export function BackupSection() {
           onClick={() =>
             replaceWith(
               "¿Empezar de cero?",
-              "Se borran los sobres, movimientos, ingresos y pagos programados del libro compartido (para todos). Solo queda Disponible en $0; las cuentas quedan en $0. No se puede deshacer (salvo con un respaldo).",
+              "Se borran las cuentas, categorías, apartados, movimientos, ingresos y pagos programados del libro compartido (para todos). Quedan efectivo y débito en $0 y las categorías básicas. No se puede deshacer (salvo con un respaldo).",
               "Empezar de cero",
               () => dispatch(startLedger("empty")).unwrap(),
-              "Empezaste de cero. Registra tu primer ingreso en Disponible.",
+              "Empezaste de cero. Registra lo que tienes hoy en efectivo y en débito.",
             )
           }
         >
@@ -140,7 +140,7 @@ export function BackupSection() {
           onClick={() =>
             replaceWith(
               "¿Restablecer los datos de ejemplo?",
-              "Se borran los sobres, cuentas y movimientos del libro compartido (para todos) y vuelven los de ejemplo. No se puede deshacer (salvo con un respaldo).",
+              "Se borra todo el libro compartido (para todos) y vuelven los datos de ejemplo. No se puede deshacer (salvo con un respaldo).",
               "Restablecer",
               () => dispatch(startLedger("sample")).unwrap(),
               "Volviste a los datos de ejemplo.",

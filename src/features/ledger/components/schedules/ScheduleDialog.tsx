@@ -15,13 +15,13 @@ import { ACCOUNT_KIND_LABELS } from "../../domain/accounts";
 import { minorToInput, parseAmountMinor } from "../../domain/money";
 import { FREQUENCIES, FREQUENCY_LABELS, REMIND_DAYS_MAX, SCHEDULE_LABEL_MAX } from "../../domain/schedules";
 import type { ScheduledPayment } from "../../domain/types";
-import { selectAccounts, selectActiveEnvelopes } from "../../selector";
+import { selectAccounts, selectActiveCategories } from "../../selector";
 
 const schema = z.object({
   label: z.string().trim().min(1, "Ponle un nombre.").max(SCHEDULE_LABEL_MAX, `Máximo ${SCHEDULE_LABEL_MAX} caracteres.`),
   amount: z.string().refine((value) => parseAmountMinor(value) !== null, "Escribe un monto mayor que cero."),
   variable: z.boolean(),
-  envelopeId: z.string().min(1, "Elige de qué sobre sale."),
+  categoryId: z.string().min(1, "Elige la categoría."),
   accountId: z.string().min(1, "Elige con qué se paga."),
   frequency: z.enum(["weekly", "biweekly", "monthly", "bimonthly", "quarterly", "semiannual", "yearly"]),
   nextDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la próxima fecha."),
@@ -50,7 +50,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, isNew, onSave }: 
 
 function ScheduleFormBody({ schedule, isNew, onSave, onClose }: { schedule: ScheduledPayment; isNew: boolean; onSave: ScheduleDialogProps["onSave"]; onClose: () => void }) {
   const accounts = useAppSelector(selectAccounts).filter((account) => !account.archived);
-  const envelopes = useAppSelector(selectActiveEnvelopes);
+  const categories = useAppSelector(selectActiveCategories);
   const {
     control,
     register,
@@ -62,7 +62,7 @@ function ScheduleFormBody({ schedule, isNew, onSave, onClose }: { schedule: Sche
       label: schedule.label,
       amount: schedule.amountMinor ? minorToInput(schedule.amountMinor) : "",
       variable: schedule.variable,
-      envelopeId: schedule.envelopeId,
+      categoryId: schedule.categoryId,
       accountId: schedule.accountId,
       frequency: schedule.frequency,
       nextDate: schedule.nextDate,
@@ -77,7 +77,7 @@ function ScheduleFormBody({ schedule, isNew, onSave, onClose }: { schedule: Sche
       label: form.label.trim(),
       amountMinor: parseAmountMinor(form.amount) ?? 0,
       variable: form.variable,
-      envelopeId: form.envelopeId,
+      categoryId: form.categoryId,
       accountId: form.accountId,
       frequency: form.frequency,
       nextDate: form.nextDate,
@@ -146,23 +146,23 @@ function ScheduleFormBody({ schedule, isNew, onSave, onClose }: { schedule: Sche
         </div>
         <Controller
           control={control}
-          name="envelopeId"
+          name="categoryId"
           render={({ field: select }) => (
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Sale del sobre</Label>
+              <Label className="text-xs text-muted-foreground">Categoría</Label>
               <Select value={select.value} onValueChange={select.onChange}>
-                <SelectTrigger className="w-full rounded-lg" aria-invalid={Boolean(errors.envelopeId)}>
-                  <SelectValue placeholder="Elige un sobre" />
+                <SelectTrigger className="w-full rounded-lg" aria-invalid={Boolean(errors.categoryId)}>
+                  <SelectValue placeholder="Elige una categoría" />
                 </SelectTrigger>
                 <SelectContent>
-                  {envelopes.map((envelope) => (
-                    <SelectItem key={envelope.id} value={envelope.id}>
-                      {envelope.name}
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {errors.envelopeId && <p className="text-xs text-destructive">{errors.envelopeId.message}</p>}
+              {errors.categoryId && <p className="text-xs text-destructive">{errors.categoryId.message}</p>}
             </div>
           )}
         />

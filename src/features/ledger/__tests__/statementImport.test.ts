@@ -1,5 +1,5 @@
 import { movementsCsv } from "../domain/exportCsv";
-import { findDuplicate, findHeaderRow, guessMapping, importable, parseCsv, parseStatementAmount, parseStatementDate, readStatement, statementDraft, suggestEnvelope } from "../domain/statementImport";
+import { findDuplicate, findHeaderRow, guessMapping, importable, parseCsv, parseStatementAmount, parseStatementDate, readStatement, statementDraft, suggestCategory } from "../domain/statementImport";
 import type { Movement } from "../domain/types";
 
 describe("leer CSV", () => {
@@ -66,8 +66,8 @@ describe("estado de cuenta → movimientos", () => {
   });
 
   const movements: Movement[] = [
-    { id: "a", kind: "expense", date: "2026-11-08", createdAt: "x", amountMinor: 4500, concept: "Oxxo", accountId: "debit", envelopeId: "week" },
-    { id: "b", kind: "expense", date: "2026-10-01", createdAt: "y", amountMinor: 999, concept: "oxxo #9", accountId: "cash", envelopeId: "cash" },
+    { id: "a", kind: "expense", date: "2026-11-08", createdAt: "x", amountMinor: 4500, concept: "Oxxo", accountId: "debit", categoryId: "week" },
+    { id: "b", kind: "expense", date: "2026-10-01", createdAt: "y", amountMinor: 999, concept: "oxxo #9", accountId: "cash", categoryId: "cash" },
   ];
 
   it("marca duplicados y propone el sobre", () => {
@@ -75,16 +75,16 @@ describe("estado de cuenta → movimientos", () => {
     expect(findDuplicate(row, "debit", movements, {})?.id).toBe("a");
     expect(findDuplicate(row, "debit", movements, { a: "r" })).toBeUndefined();
     expect(findDuplicate(row, "cash", movements, {})).toBeUndefined();
-    expect(suggestEnvelope("OXXO 555", movements, new Set(["week", "cash"]))).toBe("cash");
-    expect(suggestEnvelope("OXXO 555", movements, new Set(["week"]))).toBe("week");
+    expect(suggestCategory("OXXO 555", movements, new Set(["week", "cash"]))).toBe("cash");
+    expect(suggestCategory("OXXO 555", movements, new Set(["week"]))).toBe("week");
   });
 
   it("un abono a la tarjeta no se importa; los demás se vuelven gasto o ingreso", () => {
     const income = { line: 5, date: "2026-11-11", concept: "NOMINA", amountMinor: 420000, direction: "in" as const };
     expect(importable(income, "credit")).toBe(false);
     expect(importable(income, "debit")).toBe(true);
-    expect(statementDraft(income, "debit", "week")).toMatchObject({ kind: "income", envelopeId: "available" });
-    expect(statementDraft({ ...income, direction: "out" }, "debit", "week")).toMatchObject({ kind: "expense", envelopeId: "week", accountId: "debit" });
+    expect(statementDraft(income, "debit", "week")).toEqual({ kind: "income", date: income.date, concept: income.concept, amountMinor: income.amountMinor, accountId: "debit" });
+    expect(statementDraft({ ...income, direction: "out" }, "debit", "week")).toMatchObject({ kind: "expense", categoryId: "week", accountId: "debit" });
   });
 });
 
@@ -92,12 +92,12 @@ describe("exportar CSV", () => {
   it("con encabezado, nombres y estado", () => {
     const csv = movementsCsv(
       [
-        { id: "a", kind: "expense", date: "2026-11-08", createdAt: "x", amountMinor: 4550, concept: 'Café, "rico"', accountId: "debit", envelopeId: "week", createdBy: "alejandro" },
+        { id: "a", kind: "expense", date: "2026-11-08", createdAt: "x", amountMinor: 4550, concept: 'Café, "rico"', accountId: "debit", categoryId: "week", createdBy: "alejandro" },
       ],
       { a: "r" },
-      { accounts: [{ id: "debit", name: "BBVA", kind: "debit", archived: false }], envelopes: [{ id: "week", name: "Semana", description: "", color: "#000000", icon: "wallet", order: 0, archived: false }], users: { alejandro: "Alejandro" } },
+      { accounts: [{ id: "debit", name: "BBVA", kind: "debit", archived: false }], categories: [{ id: "week", name: "Semana", color: "#000000", icon: "tag", order: 0, archived: false }], stashes: [], users: { alejandro: "Alejandro" } },
     );
     expect(csv.startsWith("﻿Fecha,Tipo,Concepto,Monto")).toBe(true);
-    expect(csv).toContain('2026-11-08,Gasto,"Café, ""rico""",45.50,BBVA,Semana,,,Alejandro,Cancelado');
+    expect(csv).toContain('2026-11-08,Gasto,"Café, ""rico""",45.50,BBVA,Semana,,,,Alejandro,Cancelado');
   });
 });

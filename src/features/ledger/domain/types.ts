@@ -1,6 +1,11 @@
 /**
  * Libro de movimientos: tipos del dominio. Montos siempre en centavos (enteros
  * positivos) y fechas locales "YYYY-MM-DD" (ver `@/utils/localDate`).
+ *
+ * Tres cosas separadas:
+ * - **Cuenta**: dónde está el dinero (efectivo, débito) o la deuda (tarjeta).
+ * - **Categoría**: en qué se gastó, con un tope opcional por periodo. No guarda dinero.
+ * - **Apartado**: dinero guardado dentro de una cuenta que no está libre (Ahorros).
  */
 
 /** Dónde está físicamente el dinero (o la deuda). */
@@ -20,53 +25,87 @@ export interface CardSettings {
   cutoffDay: number;
   /** Días después del corte para pagar sin intereses. */
   paymentDays: number;
-  /** Sobre donde se reserva lo que se gasta con esta tarjeta. */
-  reserveEnvelopeId: string;
+  /** Cuenta de débito con la que se paga: lo que se debe se reserva ahí solo. */
+  payFromAccountId: string;
 }
-
-export type EnvelopeIcon = "wallet" | "card" | "piggy" | "banknote" | "calendar" | "chart";
 
 /** Semana, quincena (del 1 al 15 y del 16 a fin de mes) o mes. */
 export type BudgetPeriod = "week" | "fortnight" | "month";
 
-/** Meta del sobre: cuánto apartar (y gastar) por semana, quincena o mes. */
-export interface EnvelopeBudget {
+/** Tope de gasto de una categoría por periodo. Solo una métrica: no aparta dinero. */
+export interface CategoryBudget {
   amountMinor: number;
   period: BudgetPeriod;
 }
 
-/** Para qué está apartado el dinero. */
-export interface Envelope {
+export type CategoryIcon =
+  | "tag"
+  | "cart"
+  | "car"
+  | "bus"
+  | "fuel"
+  | "food"
+  | "coffee"
+  | "home"
+  | "bill"
+  | "health"
+  | "party"
+  | "gift"
+  | "shirt"
+  | "kids"
+  | "pet"
+  | "school"
+  | "phone"
+  | "travel"
+  | "piggy"
+  | "wallet";
+
+/** En qué se gasta. */
+export interface Category {
   id: string;
   name: string;
-  description: string;
   color: string;
-  icon: EnvelopeIcon;
-  /** Posición en la carpeta (menor = más atrás/arriba). */
+  icon: CategoryIcon;
+  /** Orden en las listas (menor = primero). */
   order: number;
-  /** Archivado: no aparece en la carpeta; su historial se conserva. */
+  /** Archivada: no se ofrece al registrar; su historial se conserva. */
   archived: boolean;
-  /** Presupuesto del sobre (opcional). */
-  budget?: EnvelopeBudget;
+  budget?: CategoryBudget;
 }
 
-export type MovementKind = "income" | "expense" | "assignment" | "accountTransfer" | "cardPayment" | "reversal";
+/** Dinero guardado (Ahorros, Emergencias). Puede tener una parte en cada cuenta. */
+export interface Stash {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
+  archived: boolean;
+  /** Meta opcional (centavos), solo para mostrar el avance. */
+  goalMinor?: number;
+}
+
+export type MovementKind = "income" | "expense" | "transfer" | "cardPayment" | "setAside" | "release" | "adjustment" | "reversal";
+
+/** Hacia dónde mueve un ajuste el saldo (o la deuda, en una tarjeta). */
+export type AdjustmentDirection = "up" | "down";
 
 /**
  * Registro inmutable. Para corregir se crea un `reversal` que lo cancela.
  * Qué campos usa cada tipo:
- * - income:          accountId (débito/efectivo) → envelopeId
- * - expense:         accountId (cualquiera) ← envelopeId; con crédito usa reserveEnvelopeId
- * - assignment:      envelopeId → toEnvelopeId
- * - accountTransfer: accountId → toAccountId (débito/efectivo)
- * - cardPayment:     accountId (débito/efectivo) → toAccountId (crédito); consume reserveEnvelopeId
- * - reversal:        reversalOf
+ * - income:      accountId (débito/efectivo)
+ * - expense:     accountId (cualquiera) + categoryId; con `stashId` sale de ese apartado
+ * - transfer:    accountId → toAccountId (débito/efectivo): retiro, depósito, entre débitos
+ * - cardPayment: accountId (débito/efectivo) → toAccountId (crédito)
+ * - setAside:    accountId → stashId (aparta dinero libre de esa cuenta)
+ * - release:     stashId → accountId (lo regresa a libre)
+ * - adjustment:  accountId + direction (cuadrar con lo que se contó: sube o baja
+ *                el saldo, o la deuda en una tarjeta). No es gasto ni ingreso: no
+ *                cuenta en topes ni reportes
+ * - reversal:    reversalOf
  *
  * Extras opcionales:
  * - splitId:      partes de un mismo gasto pagado con varias formas (se cancelan juntas)
- * - installments: compra con tarjeta a meses sin intereses (solo sube la deuda; el
- *                 sobre paga cada mensualidad con un `assignment` a la reserva)
- * - installmentOf / installmentNumber: ese `assignment` que aparta la mensualidad n
+ * - installments: compra con tarjeta a meses sin intereses
  */
 export interface Movement {
   id: string;
@@ -78,15 +117,14 @@ export interface Movement {
   concept: string;
   accountId?: string;
   toAccountId?: string;
-  envelopeId?: string;
-  toEnvelopeId?: string;
-  reserveEnvelopeId?: string;
+  categoryId?: string;
+  stashId?: string;
   reversalOf?: string;
   splitId?: string;
   installments?: number;
-  installmentOf?: string;
-  installmentNumber?: number;
-  /** Usuario que lo registró (libro compartido). Los movimientos viejos no lo tienen. */
+  /** Solo en `adjustment`. */
+  direction?: AdjustmentDirection;
+  /** Usuario que lo registró (libro compartido). */
   createdBy?: string;
   /** Pago programado del que salió (al confirmarlo). */
   scheduleId?: string;
@@ -95,7 +133,8 @@ export interface Movement {
 /** Datos del libro que hacen falta para calcular saldos y validar. */
 export interface LedgerSnapshot {
   accounts: readonly Account[];
-  envelopes: readonly Envelope[];
+  categories: readonly Category[];
+  stashes: readonly Stash[];
   movements: readonly Movement[];
 }
 
@@ -122,8 +161,8 @@ export interface ScheduledPayment {
   /** Monto esperado (centavos). Si `variable`, se confirma con el real. */
   amountMinor: number;
   variable: boolean;
-  /** Sobre del que sale y cuenta con la que se paga (puede ser tarjeta). */
-  envelopeId: string;
+  /** Categoría del gasto y cuenta con la que se paga (puede ser tarjeta). */
+  categoryId: string;
   accountId: string;
   frequency: ScheduleFrequency;
   /** Próxima fecha de cobro ("YYYY-MM-DD"). */
@@ -134,10 +173,19 @@ export interface ScheduledPayment {
   remindDaysBefore: number;
 }
 
+/** Lo que tenía cada sobre cuando el libro pasó de sobres a cuentas (para volver a apartar). */
+export interface MigrationNotice {
+  migratedAt: string;
+  envelopes: { name: string; amountMinor: number }[];
+}
+
 export interface LedgerSettings {
   recurringIncome: RecurringIncome[];
   /** Pagos programados (recurrentes y suscripciones). */
   scheduled: ScheduledPayment[];
+  /** 0 = la semana va de domingo a sábado; 1 = de lunes a domingo. */
   weekStartsOn: 0 | 1;
   currency: "MXN";
+  /** Aviso de la migración desde sobres (se quita al cerrarlo). */
+  migrationNotice?: MigrationNotice;
 }

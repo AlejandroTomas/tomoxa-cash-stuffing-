@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Menu, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { BrandRibbon } from "@/components/brand/BrandRibbon";
 import { Button } from "@/components/ui/button";
 import { useIsClient } from "@/hooks/useIsClient";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { BottomNav, type BottomNavAction } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 import type { NavSection, PaletteItem } from "./types";
@@ -19,20 +19,20 @@ interface AppShellProps {
   sidebarFooter?: ReactNode;
   /** Lado derecho de la barra superior (avisos, tema, usuario). */
   topbarEnd?: ReactNode;
-  /** Botón flotante en celular (la acción principal). */
-  fab?: ReactNode;
+  /** Teléfono: pestañas de la barra inferior (por `href`) y la acción del botón de en medio. */
+  mobileNav: { tabs: readonly [string, string, string]; action: BottomNavAction };
   children: ReactNode;
 }
 
 /**
  * La ventana de la app: menú lateral a toda la altura (escritorio), barra
  * superior de 52 px sobre el contenido y el área de contenido, que es la única
- * que se desplaza. En celular el menú es una hoja que abre la hamburguesa.
+ * que se desplaza. En el teléfono, como app nativa: la marca en la barra de
+ * arriba y abajo la barra de pestañas con el botón principal en el hueco.
  * ⌘K / Ctrl K abre la paleta desde cualquier pantalla.
  */
-export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, fab, children }: AppShellProps) {
+export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, mobileNav, children }: AppShellProps) {
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   // Se decide ya montado para que el HTML del servidor y el del cliente coincidan.
@@ -60,9 +60,7 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print flex h-[52px] shrink-0 items-center gap-2 border-b border-divider bg-card px-3 lg:bg-card/70 lg:px-6 lg:backdrop-blur-xl lg:backdrop-saturate-150">
-          <Button variant="ghost" size="icon" className="rounded-lg lg:hidden" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}>
-            <Menu className="size-5" />
-          </Button>
+          <div className="lg:hidden">{brand}</div>
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
@@ -84,15 +82,7 @@ export function AppShell({ sections, palette, brand, sidebarFooter, topbarEnd, f
         </main>
       </div>
 
-      {fab && <div className="no-print fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 lg:hidden">{fab}</div>}
-
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-[280px] gap-0 bg-sidebar p-0">
-          <SheetTitle className="sr-only">Menú</SheetTitle>
-          <SheetDescription className="sr-only">Secciones de la app</SheetDescription>
-          <Sidebar sections={sections} pathname={pathname} brand={brand} footer={sidebarFooter} onNavigate={() => setMenuOpen(false)} />
-        </SheetContent>
-      </Sheet>
+      <BottomNav sections={sections} tabs={mobileNav.tabs} action={mobileNav.action} pathname={pathname} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={palette} />
     </div>
   );

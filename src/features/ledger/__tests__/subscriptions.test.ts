@@ -10,7 +10,7 @@ const expense = (date: string, concept: string, amount: number, extra: Partial<M
   amountMinor: amount,
   concept,
   accountId: "visa",
-  envelopeId: "fun",
+  categoryId: "fun",
   ...extra,
 });
 
@@ -32,7 +32,7 @@ describe("detección de suscripciones", () => {
     const stale = [expense("2026-01-05", "Gimnasio", 50000), expense("2026-02-05", "Gimnasio", 50000)];
     const spotify = [expense("2026-09-20", "Spotify", 11500), expense("2026-10-20", "Spotify", 11500)];
     const cancelled = [expense("2026-09-02", "Disney", 15900), expense("2026-10-02", "Disney", 15900, { id: "gone" })];
-    const scheduled = [{ id: "s", label: "Spotify", amountMinor: 11500, variable: false, envelopeId: "fun", accountId: "visa", frequency: "monthly" as const, nextDate: "2026-11-20", subscription: true, remindDaysBefore: 2 }];
+    const scheduled = [{ id: "s", label: "Spotify", amountMinor: 11500, variable: false, categoryId: "fun", accountId: "visa", frequency: "monthly" as const, nextDate: "2026-11-20", subscription: true, remindDaysBefore: 2 }];
     expect(detectRecurring([...irregular, ...stale, ...spotify, ...cancelled], { gone: "r" }, scheduled, "2026-11-01")).toEqual([]);
   });
 });

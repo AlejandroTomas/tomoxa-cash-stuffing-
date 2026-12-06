@@ -5,11 +5,68 @@ import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * `repositionInputs={false}`: el ajuste al teclado de vaul ADIVINA si el teclado
+ * está abierto —invierte una bandera cada vez que la altura visible cambia más
+ * de 60 px— en vez de medirlo. Al pasar de un campo a otro con teclados de
+ * distinta altura (texto → numérico, o la barra de sugerencias) la bandera se
+ * desfasaba: una vez bien, la siguiente la hoja encogida con un hueco blanco
+ * encima del teclado. El ajuste lo hace `useKeyboardInset`, midiendo.
+ */
 function Drawer({
+  repositionInputs = false,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
+  return <DrawerPrimitive.Root data-slot="drawer" repositionInputs={repositionInputs} {...props} />;
 }
+
+/** Menos que esto es la barra de Safari que se muestra u oculta, no un teclado. */
+const KEYBOARD_THRESHOLD = 80;
+
+/**
+ * Lo que tapa el teclado, MEDIDO con `visualViewport` en cada cambio (sin
+ * estado acumulado que se pueda desfasar): la hoja se apoya justo encima del
+ * teclado y nunca es más alta que lo que queda visible.
+ */
+function useKeyboardInset(): { bottom: number; height: number } | null {
+  const [inset, setInset] = React.useState<{ bottom: number; height: number } | null>(null);
+
+  React.useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        // Lo que queda por debajo de la zona visible, en coordenadas del
+        // viewport de diseño (las de un elemento `fixed`).
+        const bottom = Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
+        setInset((prev) => {
+          if (bottom < KEYBOARD_THRESHOLD) return prev === null ? prev : null;
+          const height = Math.round(vv.height);
+          return prev && prev.bottom === bottom && prev.height === height ? prev : { bottom, height };
+        });
+      });
+    };
+    measure();
+    vv.addEventListener("resize", measure);
+    vv.addEventListener("scroll", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      vv.removeEventListener("resize", measure);
+      vv.removeEventListener("scroll", measure);
+    };
+  }, []);
+
+  return inset;
+}
+
+const isTextField = (el: EventTarget | null): el is HTMLElement =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable ||
+    el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement &&
+      !["checkbox", "radio", "range", "color", "file", "button", "submit", "reset"].includes(el.type)));
 
 function DrawerTrigger({
   ...props
@@ -47,18 +104,38 @@ function DrawerOverlay({
 
 function DrawerContent({
   className,
+  overlayClassName,
   children,
+  style,
+  onFocus,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  /** Para subir el fondo junto con la hoja (p. ej. sobre una barra fija con z alto). */
+  overlayClassName?: string;
+}) {
+  const keyboard = useKeyboardInset();
   return (
     <DrawerPortal data-slot="drawer-portal">
-      <DrawerOverlay />
+      <DrawerOverlay className={overlayClassName} />
       <DrawerPrimitive.Content
         data-slot="drawer-content"
         className={cn(
           "group/drawer-content fixed inset-x-0 bottom-0 z-50 flex h-auto max-h-[92dvh] flex-col rounded-t-2xl border-t border-border bg-card outline-none",
           className,
         )}
+        style={
+          keyboard
+            ? { ...style, bottom: keyboard.bottom, maxHeight: keyboard.height - 8 }
+            : style
+        }
+        onFocus={(e) => {
+          onFocus?.(e);
+          // El campo enfocado, a la vista DENTRO de la hoja (que ahora se
+          // encoge): sin esto podía quedar debajo del borde, tras el teclado.
+          const field = e.target;
+          if (!isTextField(field)) return;
+          window.setTimeout(() => field.scrollIntoView({ block: "nearest" }), 300);
+        }}
         {...props}
       >
         {/* Handle para arrastrar */}

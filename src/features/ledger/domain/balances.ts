@@ -3,71 +3,75 @@ import type { Account, LedgerSnapshot, Movement } from "./types";
 /** Compra a meses sin intereses (2 o más mensualidades). */
 export const isInstallmentPurchase = (movement: Movement) => movement.kind === "expense" && (movement.installments ?? 1) > 1;
 
-/** Cambio que un movimiento produce en un saldo. */
+/** Cambio que un movimiento produce en un saldo. `accountId` solo en apartados (en qué cuenta está). */
 export interface Effect {
-  target: "account" | "envelope" | "debt";
+  target: "account" | "debt" | "stash";
   id: string;
+  accountId?: string;
   delta: number;
 }
 
 /**
  * Efectos de un movimiento (sin `reversal`, que es el inverso de su original).
- * Las cuentas de crédito no tienen "saldo": llevan deuda (`debt`).
+ * Las tarjetas no tienen "saldo": llevan deuda. Lo reservado para pagarlas no
+ * es un movimiento: se calcula de la deuda (ver `cardReserves`).
  */
 export function effectsOf(movement: Movement, accountsById: ReadonlyMap<string, Account>): Effect[] {
   const a = movement.amountMinor;
-  const e = (target: Effect["target"], id: string | undefined, delta: number): Effect[] => (id ? [{ target, id, delta }] : []);
+  const account = (id: string | undefined, delta: number): Effect[] => (id ? [{ target: accountsById.get(id)?.kind === "credit" ? "debt" : "account", id, delta }] : []);
+  const stash = (delta: number): Effect[] => (movement.stashId && movement.accountId ? [{ target: "stash", id: movement.stashId, accountId: movement.accountId, delta }] : []);
   switch (movement.kind) {
     case "income":
-      return [...e("account", movement.accountId, a), ...e("envelope", movement.envelopeId, a)];
+      return account(movement.accountId, a);
     case "expense": {
-      const account = movement.accountId ? accountsById.get(movement.accountId) : undefined;
-      if (account?.kind === "credit" && isInstallmentPurchase(movement)) {
-        // A meses: solo la deuda. El sobre paga cada mensualidad cuando se aparta.
-        return e("debt", account.id, a);
-      }
-      if (account?.kind === "credit") {
-        // Gasto del sobre + deuda; el monto queda reservado para pagar la tarjeta.
-        return [...e("debt", account.id, a), ...e("envelope", movement.envelopeId, -a), ...e("envelope", movement.reserveEnvelopeId, a)];
-      }
-      return [...e("account", movement.accountId, -a), ...e("envelope", movement.envelopeId, -a)];
+      const kind = movement.accountId ? accountsById.get(movement.accountId)?.kind : undefined;
+      // Con tarjeta sube la deuda; con débito o efectivo baja la cuenta (y el apartado, si salió de uno).
+      return kind === "credit" ? account(movement.accountId, a) : [...account(movement.accountId, -a), ...stash(-a)];
     }
-    case "assignment":
-      return [...e("envelope", movement.envelopeId, -a), ...e("envelope", movement.toEnvelopeId, a)];
-    case "accountTransfer":
-      return [...e("account", movement.accountId, -a), ...e("account", movement.toAccountId, a)];
+    case "transfer":
+      return [...account(movement.accountId, -a), ...account(movement.toAccountId, a)];
     case "cardPayment":
-      // No es un gasto: baja el dinero real, baja la deuda y consume la reserva.
-      return [...e("account", movement.accountId, -a), ...e("debt", movement.toAccountId, -a), ...e("envelope", movement.reserveEnvelopeId, -a)];
+      return [...account(movement.accountId, -a), ...account(movement.toAccountId, -a)];
+    case "setAside":
+      return stash(a);
+    case "release":
+      return stash(-a);
+    case "adjustment":
+      return account(movement.accountId, movement.direction === "down" ? -a : a);
     case "reversal":
       return [];
   }
 }
 
 export interface Balances {
-  /** Saldo de cada sobre (puede ser negativo: sobregirado). */
-  envelopes: Record<string, number>;
   /** Saldo de cada cuenta de débito o efectivo. */
   accounts: Record<string, number>;
   /** Deuda de cada tarjeta de crédito. */
   debt: Record<string, number>;
+  /** Apartados: id del apartado → id de la cuenta → monto. */
+  stashes: Record<string, Record<string, number>>;
   /** Movimientos cancelados (id del original → id de su cancelación). */
   reversed: Record<string, string>;
 }
 
 /** Saldos a partir de los movimientos. Nada se guarda: siempre se recalcula. */
-export function computeBalances({ accounts, envelopes, movements }: LedgerSnapshot): Balances {
+export function computeBalances({ accounts, stashes, movements }: Pick<LedgerSnapshot, "accounts" | "stashes" | "movements">): Balances {
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
   const byId = new Map(movements.map((movement) => [movement.id, movement]));
-  const balances: Balances = { envelopes: {}, accounts: {}, debt: {}, reversed: {} };
-  for (const envelope of envelopes) balances.envelopes[envelope.id] = 0;
+  const balances: Balances = { accounts: {}, debt: {}, stashes: {}, reversed: {} };
   for (const account of accounts) {
     if (account.kind === "credit") balances.debt[account.id] = 0;
     else balances.accounts[account.id] = 0;
   }
+  for (const stash of stashes) balances.stashes[stash.id] = {};
   const apply = (effects: Effect[], sign: 1 | -1) => {
-    for (const { target, id, delta } of effects) {
-      const bucket = target === "account" ? balances.accounts : target === "envelope" ? balances.envelopes : balances.debt;
+    for (const { target, id, accountId, delta } of effects) {
+      if (target === "stash" && accountId) {
+        const byAccount = (balances.stashes[id] ??= {});
+        byAccount[accountId] = (byAccount[accountId] ?? 0) + sign * delta;
+        continue;
+      }
+      const bucket = target === "account" ? balances.accounts : balances.debt;
       bucket[id] = (bucket[id] ?? 0) + sign * delta;
     }
   };
@@ -84,55 +88,81 @@ export function computeBalances({ accounts, envelopes, movements }: LedgerSnapsh
   return balances;
 }
 
-/** Dinero real disponible: suma de cuentas de débito y efectivo. */
-export const totalCash = (balances: Balances) => Object.values(balances.accounts).reduce((sum, value) => sum + value, 0);
+/** Total de un apartado (todas sus cuentas). */
+export const stashTotal = (balances: Balances, stashId: string) => Object.values(balances.stashes[stashId] ?? {}).reduce((sum, value) => sum + value, 0);
 
-/** Desglose de Disponible: tu dinero real, lo apartado en sobres y lo que queda sin repartir. Centavos. */
-export interface MoneyBreakdown {
-  /** Cuentas de débito y efectivo (sin tarjetas de crédito), con su saldo. */
-  accounts: { id: string; name: string; amountMinor: number }[];
-  /** Suma de esas cuentas: todo tu dinero real. */
-  totalMinor: number;
-  /** En los demás sobres (incluye lo reservado para pagar tarjetas). */
-  assignedMinor: number;
-  /** En Disponible: lo que todavía no repartes. */
-  unassignedMinor: number;
+/** Lo apartado dentro de una cuenta (todos los apartados). */
+export function stashedIn(balances: Balances, accountId: string): number {
+  let total = 0;
+  for (const byAccount of Object.values(balances.stashes)) total += byAccount[accountId] ?? 0;
+  return total;
 }
 
 /**
- * `totalMinor = assignedMinor + unassignedMinor` siempre: todo peso que entra a
- * una cuenta entra también a un sobre (Disponible), y moverlo entre sobres no
- * toca las cuentas.
+ * Lo que se reserva en cada débito para pagar las tarjetas que se pagan desde
+ * ahí: la deuda menos las mensualidades a meses que todavía no se cobran
+ * (`deferred`, por tarjeta). Cuenta de débito → centavos.
  */
-export function moneyBreakdown(accounts: readonly Account[], balances: Balances, unassignedId: string): MoneyBreakdown {
-  const cashAccounts = accounts
-    .filter((account) => account.kind !== "credit")
-    .map((account) => ({ id: account.id, name: account.name, amountMinor: balances.accounts[account.id] ?? 0, archived: account.archived }))
-    // Una cuenta archivada solo se muestra si todavía tiene dinero.
-    .filter((account) => !account.archived || account.amountMinor !== 0)
-    .map(({ id, name, amountMinor }) => ({ id, name, amountMinor }));
-  const unassignedMinor = balances.envelopes[unassignedId] ?? 0;
-  const assignedMinor = Object.entries(balances.envelopes).reduce((sum, [id, value]) => (id === unassignedId ? sum : sum + value), 0);
-  return { accounts: cashAccounts, totalMinor: totalCash(balances), assignedMinor, unassignedMinor };
-}
-
-/** Lo que falta en sobres sobregirados (suma de saldos negativos, en positivo). */
-export const overdrawn = (balances: Balances) => Object.values(balances.envelopes).reduce((sum, value) => sum + Math.max(0, -value), 0);
-
-/**
- * Deuda sin respaldo: lo que se debe en tarjetas y no está cubierto por dinero
- * real apartado. La reserva de las tarjetas solo cuenta si no la están
- * "pidiendo prestada" sobres sobregirados. `deferred` (por tarjeta) es la parte
- * de compras a meses que todavía no toca apartar: no cuenta como deuda sin respaldo.
- */
-export function unbackedDebt(balances: Balances, accounts: readonly Account[], deferred: Readonly<Record<string, number>> = {}): number {
-  let debt = 0;
-  let reserve = 0;
+export function cardReserves(accounts: readonly Account[], balances: Balances, deferred: Readonly<Record<string, number>> = {}): Record<string, number> {
+  const reserves: Record<string, number> = {};
   for (const account of accounts) {
-    if (account.kind !== "credit") continue;
-    debt += Math.max(0, (balances.debt[account.id] ?? 0) - (deferred[account.id] ?? 0));
-    if (account.card) reserve += Math.max(0, balances.envelopes[account.card.reserveEnvelopeId] ?? 0);
+    if (account.kind !== "credit" || !account.card) continue;
+    const due = Math.max(0, (balances.debt[account.id] ?? 0) - (deferred[account.id] ?? 0));
+    const target = account.card.payFromAccountId;
+    reserves[target] = (reserves[target] ?? 0) + due;
   }
-  const backing = Math.max(0, reserve - overdrawn(balances));
-  return Math.max(0, debt - backing);
+  return reserves;
+}
+
+/** Una cuenta de efectivo o débito, desglosada. Siempre: libre + apartado + para tarjetas = saldo. */
+export interface AccountPosition {
+  account: Account;
+  balanceMinor: number;
+  /** Lo apartado aquí (Ahorros…). */
+  stashedMinor: number;
+  /** Lo reservado aquí para pagar tarjetas (solo débito). */
+  forCardsMinor: number;
+  /** Lo que se puede usar sin tocar apartados ni tarjetas. Negativo = no alcanza. */
+  freeMinor: number;
+}
+
+/** Cada cuenta de efectivo y débito (activa, o archivada con dinero) con su desglose. */
+export function accountPositions(accounts: readonly Account[], balances: Balances, deferred: Readonly<Record<string, number>> = {}): AccountPosition[] {
+  const reserves = cardReserves(accounts, balances, deferred);
+  return accounts
+    .filter((account) => account.kind !== "credit")
+    .map((account) => {
+      const balanceMinor = balances.accounts[account.id] ?? 0;
+      const stashedMinor = stashedIn(balances, account.id);
+      const forCardsMinor = reserves[account.id] ?? 0;
+      return { account, balanceMinor, stashedMinor, forCardsMinor, freeMinor: balanceMinor - stashedMinor - forCardsMinor };
+    })
+    .filter((position) => !position.account.archived || position.balanceMinor !== 0 || position.stashedMinor !== 0 || position.forCardsMinor !== 0);
+}
+
+/** Libre de una cuenta (efectivo o débito). */
+export function freeIn(accounts: readonly Account[], balances: Balances, accountId: string, deferred: Readonly<Record<string, number>> = {}): number {
+  const reserves = cardReserves(accounts, balances, deferred);
+  return (balances.accounts[accountId] ?? 0) - stashedIn(balances, accountId) - (reserves[accountId] ?? 0);
+}
+
+/** Totales por tipo de cuenta: todo el efectivo y todo el débito, con su libre. */
+export interface MoneyTotals {
+  cash: { balanceMinor: number; freeMinor: number };
+  debit: { balanceMinor: number; freeMinor: number; forCardsMinor: number };
+  stashedMinor: number;
+  debtMinor: number;
+}
+
+export function moneyTotals(positions: readonly AccountPosition[], balances: Balances): MoneyTotals {
+  const totals: MoneyTotals = { cash: { balanceMinor: 0, freeMinor: 0 }, debit: { balanceMinor: 0, freeMinor: 0, forCardsMinor: 0 }, stashedMinor: 0, debtMinor: 0 };
+  for (const position of positions) {
+    const bucket = position.account.kind === "cash" ? totals.cash : totals.debit;
+    bucket.balanceMinor += position.balanceMinor;
+    bucket.freeMinor += position.freeMinor;
+    if (position.account.kind === "debit") totals.debit.forCardsMinor += position.forCardsMinor;
+    totals.stashedMinor += position.stashedMinor;
+  }
+  totals.debtMinor = Object.values(balances.debt).reduce((sum, value) => sum + value, 0);
+  return totals;
 }

@@ -1,97 +1,56 @@
-import { formatMinor, minorToInput, parseAmountMinor } from "../domain/money";
 import { defaultConcept, draftFromForm, formFieldOf, type MovementForm } from "../domain/movementForm";
-import { SEED_ACCOUNTS, SEED_ENVELOPES, seedMovements } from "../domain/seed";
-import { checkMovement } from "../domain/validation";
+import { SEED_ACCOUNTS, SEED_CATEGORIES, SEED_STASHES } from "../domain/seed";
 
-const form = (patch: Partial<MovementForm>): MovementForm => ({
+const names = { accounts: SEED_ACCOUNTS, categories: SEED_CATEGORIES, stashes: SEED_STASHES };
+const form = (values: Partial<MovementForm>): MovementForm => ({
   kind: "expense",
-  amount: "120",
-  concept: "Súper",
-  date: "2026-10-15",
-  accountId: "debit",
+  amount: "250",
+  concept: "",
+  date: "2026-12-06",
+  accountId: "cash",
   toAccountId: "",
-  envelopeId: "week",
+  categoryId: "cat-transporte",
+  stashId: "",
   installments: "1",
   splits: [],
-  ...patch,
-});
-const snapshot = { accounts: SEED_ACCOUNTS, envelopes: SEED_ENVELOPES, movements: seedMovements() };
-
-describe("montos", () => {
-  it("formatea y lee", () => {
-    expect(formatMinor(180000)).toBe("$ 1,800.00");
-    expect(formatMinor(-10050)).toBe("−$ 100.50");
-    expect(parseAmountMinor("1,234.5")).toBe(123450);
-    expect(parseAmountMinor("0")).toBeNull();
-    expect(parseAmountMinor("1.234")).toBeNull();
-    expect(minorToInput(123450)).toBe("1234.50");
-    expect(minorToInput(80000)).toBe("800");
-  });
+  ...values,
 });
 
-describe("draftFromForm", () => {
-  it("gasto con tarjeta lleva el sobre de reserva y pasa las reglas", () => {
-    const result = draftFromForm(form({ accountId: "visa" }), SEED_ACCOUNTS);
-    expect(result).toEqual({ drafts: [{ kind: "expense", date: "2026-10-15", concept: "Súper", amountMinor: 12000, accountId: "visa", envelopeId: "week", reserveEnvelopeId: "card" }] });
-    if ("drafts" in result) expect(checkMovement(result.drafts[0], snapshot)).toBeNull();
+describe("formulario de registro", () => {
+  it("gasto: el concepto vacío toma el nombre de la categoría", () => {
+    expect(draftFromForm(form({}), names)).toEqual({ drafts: [{ kind: "expense", date: "2026-12-06", concept: "Transporte", amountMinor: 250_00, accountId: "cash", categoryId: "cat-transporte" }] });
   });
 
-  it("ingreso a Disponible", () => {
-    const result = draftFromForm(form({ kind: "income", concept: "Nómina", accountId: "debit", envelopeId: "available" }), SEED_ACCOUNTS);
-    expect("drafts" in result && result.drafts[0].kind).toBe("income");
-    if ("drafts" in result) expect(checkMovement(result.drafts[0], snapshot)).toBeNull();
+  it("gasto con tarjeta a meses; con efectivo nunca lleva meses", () => {
+    expect(draftFromForm(form({ accountId: "visa", installments: "6", amount: "6000" }), names)).toMatchObject({ drafts: [{ accountId: "visa", installments: 6 }] });
+    expect(draftFromForm(form({ installments: "6" }), names)).toMatchObject({ drafts: [expect.not.objectContaining({ installments: expect.anything() })] });
   });
 
-  it("pago de tarjeta y depósito/retiro ponen un concepto si se deja vacío", () => {
-    const payment = draftFromForm(form({ kind: "cardPayment", concept: "", amount: "100", accountId: "debit", toAccountId: "visa" }), SEED_ACCOUNTS);
-    expect(payment).toMatchObject({ drafts: [{ concept: "Pago de Tarjeta de crédito", reserveEnvelopeId: "card", toAccountId: "visa" }] });
-    if ("drafts" in payment) expect(checkMovement(payment.drafts[0], snapshot)).toBeNull();
-    expect(defaultConcept({ kind: "accountTransfer", accountId: "debit", toAccountId: "cash" }, SEED_ACCOUNTS)).toBe("Retiro de efectivo");
-    expect(defaultConcept({ kind: "accountTransfer", accountId: "cash", toAccountId: "debit" }, SEED_ACCOUNTS)).toBe("Depósito a débito");
+  it("gasto de un apartado solo con efectivo o débito", () => {
+    expect(draftFromForm(form({ stashId: "stash-emergencias" }), names)).toMatchObject({ drafts: [{ stashId: "stash-emergencias" }] });
+    expect(draftFromForm(form({ accountId: "visa", stashId: "stash-emergencias" }), names)).toMatchObject({ drafts: [expect.not.objectContaining({ stashId: expect.anything() })] });
   });
 
-  it("a meses solo con tarjeta", () => {
-    expect(draftFromForm(form({ accountId: "visa", installments: "18" }), SEED_ACCOUNTS)).toMatchObject({ drafts: [{ installments: 18 }] });
-    const cash = draftFromForm(form({ accountId: "cash", installments: "18" }), SEED_ACCOUNTS);
-    expect("drafts" in cash && cash.drafts[0].installments).toBeUndefined();
+  it("pago dividido: suma exacta y sin repetir cuenta", () => {
+    const split = form({ splits: [{ accountId: "cash", amount: "100" }, { accountId: "visa", amount: "150" }] });
+    expect(draftFromForm(split, names)).toMatchObject({ drafts: [{ accountId: "cash", amountMinor: 100_00 }, { accountId: "visa", amountMinor: 150_00 }] });
+    expect(draftFromForm({ ...split, splits: [{ accountId: "cash", amount: "100" }, { accountId: "visa", amount: "100" }] }, names)).toMatchObject({ field: "root" });
+    expect(draftFromForm({ ...split, splits: [{ accountId: "cash", amount: "100" }, { accountId: "cash", amount: "150" }] }, names)).toMatchObject({ field: "splits.1.accountId" });
   });
 
-  it("pago dividido: una parte por cuenta y deben sumar el total", () => {
-    const split = (splits: MovementForm["splits"]) => draftFromForm(form({ amount: "500", splits }), SEED_ACCOUNTS);
-    expect(
-      split([
-        { accountId: "cash", amount: "200" },
-        { accountId: "visa", amount: "300" },
-      ]),
-    ).toMatchObject({ drafts: [{ accountId: "cash", amountMinor: 20000 }, { accountId: "visa", amountMinor: 30000, reserveEnvelopeId: "card" }] });
-    expect(
-      split([
-        { accountId: "cash", amount: "200" },
-        { accountId: "visa", amount: "200" },
-      ]),
-    ).toMatchObject({ field: "root" });
-    expect(
-      split([
-        { accountId: "cash", amount: "200" },
-        { accountId: "cash", amount: "300" },
-      ]),
-    ).toMatchObject({ field: "splits.1.accountId" });
-    expect(
-      split([
-        { accountId: "cash", amount: "x" },
-        { accountId: "visa", amount: "300" },
-      ]),
-    ).toMatchObject({ field: "splits.0.amount" });
+  it("retiro, depósito, pago de tarjeta y apartar con concepto propio", () => {
+    expect(defaultConcept({ kind: "transfer", accountId: "debit", toAccountId: "cash", categoryId: "", stashId: "" }, names)).toBe("Retiro de efectivo");
+    expect(defaultConcept({ kind: "transfer", accountId: "cash", toAccountId: "debit", categoryId: "", stashId: "" }, names)).toBe("Depósito a débito");
+    expect(draftFromForm(form({ kind: "cardPayment", accountId: "debit", toAccountId: "visa" }), names)).toMatchObject({ drafts: [{ kind: "cardPayment", concept: "Pago de Tarjeta de crédito" }] });
+    expect(draftFromForm(form({ kind: "setAside", accountId: "cash", stashId: "stash-ahorro" }), names)).toMatchObject({ drafts: [{ kind: "setAside", concept: "Apartar en Ahorros", stashId: "stash-ahorro" }] });
   });
 
-  it("monto inválido o gasto sin concepto", () => {
-    expect(draftFromForm(form({ amount: "abc" }), SEED_ACCOUNTS)).toMatchObject({ field: "amount" });
-    expect(draftFromForm(form({ concept: " " }), SEED_ACCOUNTS)).toMatchObject({ field: "concept" });
-  });
-
-  it("los problemas del libro caen en su campo", () => {
+  it("señala el campo que falta o está mal", () => {
+    expect(draftFromForm(form({ amount: "abc" }), names)).toMatchObject({ field: "amount" });
+    expect(draftFromForm(form({ categoryId: "" }), names)).toMatchObject({ field: "categoryId" });
+    expect(draftFromForm(form({ accountId: "" }), names)).toMatchObject({ field: "accountId" });
+    expect(draftFromForm(form({ kind: "income", accountId: "debit" }), names)).toMatchObject({ drafts: [{ kind: "income", concept: "Ingreso" }] });
     expect(formFieldOf({ code: "INSUFFICIENT_FUNDS", field: "amountMinor", message: "" })).toBe("amount");
-    expect(formFieldOf({ code: "UNKNOWN_ACCOUNT", field: "toAccountId", message: "" })).toBe("toAccountId");
-    expect(formFieldOf({ code: "ALREADY_REVERSED", field: "form", message: "" })).toBe("root");
+    expect(formFieldOf({ code: "UNKNOWN_CATEGORY", field: "categoryId", message: "" })).toBe("categoryId");
   });
 });

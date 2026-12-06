@@ -1,11 +1,9 @@
-import type { Envelope } from "./types";
-
 /**
- * Colores de los sobres: una paleta viva y coherente (estilo Stripe: blanco con
- * colores intensos). Cada color tiene la pareja de su degradado y el tono del
- * texto que va encima. Son datos del sobre: iguales en tema claro y oscuro.
+ * Colores de categorías y apartados: una paleta viva y coherente. Cada color
+ * tiene la pareja de su degradado y el tono del texto que va encima. Son datos:
+ * iguales en tema claro y oscuro.
  */
-export interface EnvelopeColor {
+export interface PaletteColor {
   hex: string;
   name: string;
   /** Final del degradado (un tono vecino en el círculo cromático). */
@@ -14,7 +12,7 @@ export interface EnvelopeColor {
   ink: "light" | "dark";
 }
 
-export const ENVELOPE_COLORS: readonly EnvelopeColor[] = [
+export const COLORS: readonly PaletteColor[] = [
   { hex: "#635bff", name: "Índigo", to: "#a26bfa", ink: "light" },
   { hex: "#2f6bff", name: "Azul", to: "#22b8f0", ink: "light" },
   { hex: "#0a96b4", name: "Turquesa", to: "#2ec9b0", ink: "light" },
@@ -26,12 +24,9 @@ export const ENVELOPE_COLORS: readonly EnvelopeColor[] = [
   { hex: "#1a1f36", name: "Grafito", to: "#465a78", ink: "light" },
 ];
 
-export const ENVELOPE_PALETTE: readonly string[] = ENVELOPE_COLORS.map((color) => color.hex);
+export const PALETTE: readonly string[] = COLORS.map((color) => color.hex);
 
-/** Colores de las reservas de tarjetas nuevas (en orden). */
-export const CARD_RESERVE_COLORS = ["#f03e6e", "#b42fd3", "#635bff", "#0a96b4", "#f2591d", "#0e9f6e"] as const;
-
-/** Paleta anterior (pastel) → su equivalente vivo. Los sobres guardados con esos colores se leen con el nuevo. */
+/** Paleta anterior (pastel) → su equivalente vivo (solo para libros viejos). */
 const LEGACY_COLORS: Readonly<Record<string, string>> = {
   "#7f9fe6": "#2f6bff",
   "#ee8586": "#f03e6e",
@@ -48,26 +43,27 @@ const LEGACY_COLORS: Readonly<Record<string, string>> = {
   "#88b97a": "#0e9f6e",
 };
 
-/** El color vigente de un sobre (traduce los de la paleta anterior). */
-export const normalizeEnvelopeColor = (hex: string): string => LEGACY_COLORS[hex.toLowerCase()] ?? hex.toLowerCase();
+/** El color vigente (traduce los de la paleta anterior). */
+export const normalizeColor = (hex: string): string => LEGACY_COLORS[hex.toLowerCase()] ?? hex.toLowerCase();
 
-export const normalizeEnvelopes = (envelopes: readonly Envelope[]): Envelope[] =>
-  envelopes.map((envelope) => {
-    const color = normalizeEnvelopeColor(envelope.color);
-    return color === envelope.color ? envelope : { ...envelope, color };
-  });
+/** Degradado y tinta de un color; uno fuera de la paleta degrada hacia sí mismo con texto claro. */
+export function paletteColor(hex: string): PaletteColor {
+  const color = normalizeColor(hex);
+  return COLORS.find((candidate) => candidate.hex === color) ?? { hex: color, name: "", to: color, ink: "light" };
+}
 
-/** Color del texto o icono encima de un color de sobre (azul marino en los claros, blanco en los demás). */
-export const inkFor = (hex: string): string => (envelopeColor(hex).ink === "dark" ? "#1a1f36" : "#ffffff");
+/** Color del texto o icono encima de un color (azul marino en los claros, blanco en los demás). */
+export const inkFor = (hex: string): string => (paletteColor(hex).ink === "dark" ? "#1a1f36" : "#ffffff");
 
-/** Fondo en degradado de un color de sobre (para muestras, iconos y tarjetas). */
+/** Fondo en degradado de un color (para iconos y tarjetas). */
 export const gradientFor = (hex: string): string => {
-  const color = envelopeColor(hex);
+  const color = paletteColor(hex);
   return `linear-gradient(135deg, ${color.hex} 0%, ${color.to} 100%)`;
 };
 
-/** Degradado y tinta de un color; uno fuera de la paleta degrada hacia sí mismo con texto claro. */
-export function envelopeColor(hex: string): EnvelopeColor {
-  const color = normalizeEnvelopeColor(hex);
-  return ENVELOPE_COLORS.find((candidate) => candidate.hex === color) ?? { hex: color, name: "", to: color, ink: "light" };
+/** El siguiente color sin usar (o el que menos se repite). */
+export function nextColor(used: readonly string[]): string {
+  const counts = new Map(PALETTE.map((hex) => [hex, 0]));
+  for (const hex of used) counts.set(normalizeColor(hex), (counts.get(normalizeColor(hex)) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => a[1] - b[1])[0][0];
 }

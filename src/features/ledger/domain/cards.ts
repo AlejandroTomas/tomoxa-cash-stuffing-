@@ -1,29 +1,28 @@
 import { differenceInCalendarDays } from "date-fns";
 import { parseLocalDate } from "@/utils/localDate";
-import { isInstallmentPurchase, overdrawn, type Balances } from "./balances";
+import { isInstallmentPurchase, type Balances } from "./balances";
 import { billedThrough, deferredByCard, installmentPlans, type InstallmentPlan } from "./installments";
-import { CONCEPT_MAX, type MovementDraft } from "./validation";
 import { lastCutoffOnOrBefore, statementPeriodFor } from "./statement";
 import { checkSchedule } from "./schedules";
-import type { Account, CardSettings, Envelope, LedgerSettings, Movement, RecurringIncome } from "./types";
+import type { Account, CardSettings, Category, LedgerSettings, Movement, RecurringIncome } from "./types";
 
 /** Situación de una tarjeta para mostrar y para proponer el pago. */
 export interface CardSummary {
   account: Account & { card: CardSettings };
-  /** Lo que se debe. */
+  /** Cuenta de débito con la que se paga (donde se reserva). */
+  payFrom: Account | undefined;
+  /** Lo que se debe (todo, incluidas mensualidades futuras). */
   debt: number;
-  /** Dinero apartado en su sobre de reserva (puede ser negativo si se sobregiró). */
-  reserve: number;
-  /** Deuda que no cubre la reserva disponible (descontando sobres sobregirados). */
-  unbacked: number;
+  /** Lo que ya se reserva en el débito: la deuda menos lo que todavía no se cobra a meses. */
+  reserved: number;
+  /** Mensualidades a meses que todavía no se cobran. */
+  deferred: number;
   /** Próximo corte (o hoy, si hoy es día de corte). */
   nextCutoff: string;
   /** Estado de cuenta del último corte: lo que hay que pagar y hasta cuándo para no generar intereses. */
   statement: CardStatement;
   /** Compras a meses vigentes de esta tarjeta. */
   plans: InstallmentPlan[];
-  /** Deuda a meses que todavía no toca apartar (no cuenta como "sin respaldo"). */
-  deferred: number;
 }
 
 export interface CardStatement {
@@ -60,31 +59,27 @@ export function cardStatement(account: Account & { card: CardSettings }, movemen
   return { cutoff, due, amount: Math.max(0, charges - payments), daysLeft: differenceInCalendarDays(parseLocalDate(due), parseLocalDate(today)) };
 }
 
-/**
- * Resumen por tarjeta. Si hay sobres sobregirados, "pidieron prestada" la
- * reserva: se descuenta primero de la primera tarjeta, luego de la siguiente.
- */
+const isCard = (account: Account): account is Account & { card: CardSettings } => account.kind === "credit" && Boolean(account.card);
+
+/** Resumen de cada tarjeta activa. */
 export function cardSummaries(accounts: readonly Account[], balances: Balances, movements: readonly Movement[], today: string): CardSummary[] {
-  let borrowed = overdrawn(balances);
   const plans = installmentPlans(accounts, movements, balances.reversed, today);
   const deferred = deferredByCard(plans);
   return accounts
-    .filter((account): account is Account & { card: CardSettings } => account.kind === "credit" && !account.archived && Boolean(account.card))
+    .filter(isCard)
+    .filter((account) => !account.archived || (balances.debt[account.id] ?? 0) !== 0)
     .map((account) => {
       const debt = balances.debt[account.id] ?? 0;
-      const reserve = balances.envelopes[account.card.reserveEnvelopeId] ?? 0;
-      const available = Math.max(0, reserve);
-      const lent = Math.min(available, borrowed);
-      borrowed -= lent;
+      const cardDeferred = deferred[account.id] ?? 0;
       return {
         account,
+        payFrom: accounts.find((candidate) => candidate.id === account.card.payFromAccountId),
         debt,
-        reserve,
-        unbacked: Math.max(0, debt - (deferred[account.id] ?? 0) - (available - lent)),
+        reserved: Math.max(0, debt - cardDeferred),
+        deferred: cardDeferred,
         nextCutoff: statementPeriodFor(today, account.card.cutoffDay, account.card.paymentDays).cutoff,
         statement: cardStatement(account, movements, balances.reversed, today),
         plans: plans.filter((plan) => plan.account.id === account.id),
-        deferred: deferred[account.id] ?? 0,
       };
     });
 }
@@ -100,8 +95,9 @@ export function checkCardSettings(card: Pick<CardSettings, "cutoffDay" | "paymen
   return null;
 }
 
-/** Ingresos recurrentes y pagos programados. Sin `envelopes` (respaldos viejos) no se revisan los sobres de los pagos. */
-export function checkSettings(settings: LedgerSettings, accounts: readonly Account[], envelopes?: readonly Envelope[]): SettingsIssue | null {
+/** Ingresos recurrentes y pagos programados contra las cuentas y categorías actuales. */
+export function checkSettings(settings: LedgerSettings, accounts: readonly Account[], categories: readonly Category[]): SettingsIssue | null {
+  if (settings.weekStartsOn !== 0 && settings.weekStartsOn !== 1) return { field: "weekStartsOn", message: "La semana empieza en domingo o en lunes." };
   for (const [index, income] of settings.recurringIncome.entries()) {
     if (!income.label.trim() || income.label.trim().length > 40) return { field: `recurringIncome.${index}.label`, message: "Ponle un nombre al ingreso (máximo 40 caracteres)." };
     if (!Number.isInteger(income.weekday) || income.weekday < 0 || income.weekday > 6) return { field: `recurringIncome.${index}.weekday`, message: "Elige un día de la semana." };
@@ -109,31 +105,14 @@ export function checkSettings(settings: LedgerSettings, accounts: readonly Accou
     if (!account || account.archived || account.kind === "credit") return { field: `recurringIncome.${index}.accountId`, message: "Elige débito o efectivo." };
   }
   if (new Set(settings.scheduled.map((schedule) => schedule.id)).size !== settings.scheduled.length) return { field: "scheduled", message: "Hay pagos programados repetidos." };
-  if (envelopes) {
-    for (const [index, schedule] of settings.scheduled.entries()) {
-      const issue = checkSchedule(schedule, accounts, envelopes);
-      if (issue) return { field: `scheduled.${index}.${issue.field}`, message: `${schedule.label.trim() || "Pago programado"}: ${issue.message}` };
-    }
+  for (const [index, schedule] of settings.scheduled.entries()) {
+    const issue = checkSchedule(schedule, accounts, categories);
+    if (issue) return { field: `scheduled.${index}.${issue.field}`, message: `${schedule.label.trim() || "Pago programado"}: ${issue.message}` };
   }
   return null;
 }
 
-/** Ingresos recurrentes que tocan en `date` (para proponerlos al registrar). */
+/** Ingresos recurrentes que tocan ese día de la semana (para proponerlos al registrar). */
 export function incomesDueOn(settings: LedgerSettings, weekday: number): RecurringIncome[] {
   return settings.recurringIncome.filter((income) => income.weekday === weekday);
-}
-
-/** Apartar la próxima mensualidad desde el sobre de la compra hacia la reserva de su tarjeta. */
-export function installmentDraft(plan: InstallmentPlan, date: string): MovementDraft | null {
-  if (!plan.next) return null;
-  return {
-    kind: "assignment",
-    date,
-    concept: `Mensualidad ${plan.next.number} de ${plan.months}: ${plan.purchase.concept}`.slice(0, CONCEPT_MAX),
-    amountMinor: plan.next.amountMinor,
-    envelopeId: plan.purchase.envelopeId,
-    toEnvelopeId: plan.account.card.reserveEnvelopeId,
-    installmentOf: plan.purchase.id,
-    installmentNumber: plan.next.number,
-  };
 }

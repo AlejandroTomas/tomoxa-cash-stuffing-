@@ -1,9 +1,10 @@
-import { ArrowLeftRight, CalendarClock, ChartColumn, FolderOpen, LayoutDashboard, Landmark, Settings } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, ChartColumn, LayoutDashboard, Settings, Shapes, Wallet } from "lucide-react";
 import type { NavSection } from "@/components/shell/types";
 
 /** Pendientes que se muestran junto a cada entrada. */
 export interface NavBadges {
-  accounts: number;
+  money: number;
+  categories: number;
   scheduled: number;
 }
 
@@ -14,16 +15,16 @@ export function navigation(badges: NavBadges): NavSection[] {
       id: "general",
       label: "General",
       items: [
-        { href: "/", label: "Resumen", icon: LayoutDashboard },
-        { href: "/sobres", label: "Sobres", icon: FolderOpen },
+        { href: "/", label: "Mi semana", shortLabel: "Semana", icon: LayoutDashboard },
+        { href: "/movimientos", label: "Movimientos", shortLabel: "Historial", icon: ArrowLeftRight },
       ],
     },
     {
       id: "money",
       label: "Dinero",
       items: [
-        { href: "/movimientos", label: "Movimientos", icon: ArrowLeftRight },
-        { href: "/cuentas", label: "Cuentas y tarjetas", icon: Landmark, badge: badges.accounts },
+        { href: "/dinero", label: "Efectivo, débito y tarjetas", shortLabel: "Dinero", icon: Wallet, badge: badges.money },
+        { href: "/categorias", label: "Categorías y topes", shortLabel: "Categorías", icon: Shapes, badge: badges.categories },
         { href: "/programados", label: "Programados", icon: CalendarClock, badge: badges.scheduled },
       ],
     },
@@ -39,3 +40,6 @@ export function navigation(badges: NavBadges): NavSection[] {
     },
   ];
 }
+
+/** Las pestañas de la barra inferior del teléfono (el resto va en "Más"). */
+export const MOBILE_TABS = ["/", "/movimientos", "/dinero"] as const;

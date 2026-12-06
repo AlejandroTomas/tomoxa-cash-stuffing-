@@ -57,7 +57,7 @@ export function LoginScreen() {
           <AhorroxaMark className="size-14" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Ahorroxa</h1>
-            <p className="text-sm text-muted-foreground">Tus sobres, en todos tus dispositivos.</p>
+            <p className="text-sm text-muted-foreground">Tu efectivo, tu débito y tus topes, en todos tus dispositivos.</p>
           </div>
         </div>
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4 rounded-2xl bg-card p-6 shadow-card">

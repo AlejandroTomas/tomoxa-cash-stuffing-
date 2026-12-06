@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Archive, Banknote, CreditCard, Landmark, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/core/toast";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
@@ -18,7 +19,7 @@ import type { Account, AccountKind } from "../domain/types";
 import { archiveAccount, saveAccount } from "../ledgerSlice";
 import { selectAccounts } from "../selector";
 
-const KIND_ORDER: Record<AccountKind, number> = { debit: 0, cash: 1, credit: 2 };
+const KIND_ORDER: Record<AccountKind, number> = { cash: 0, debit: 1, credit: 2 };
 const KIND_ICONS = { debit: Landmark, cash: Banknote, credit: CreditCard } as const;
 
 const dayField = (min: number, max: number, message: string) =>
@@ -34,6 +35,7 @@ const accountFormSchema = z
     name: z.string().trim().min(1, "Ponle un nombre.").max(ACCOUNT_NAME_MAX, `Máximo ${ACCOUNT_NAME_MAX} caracteres.`),
     cutoffDay: z.string(),
     paymentDays: z.string(),
+    payFromAccountId: z.string(),
   })
   .superRefine((form, context) => {
     if (form.kind !== "credit") return;
@@ -41,10 +43,11 @@ const accountFormSchema = z
     if (!cutoff.success) context.addIssue({ code: "custom", path: ["cutoffDay"], message: "Del 1 al 31." });
     const days = dayField(1, 60, "De 1 a 60.").safeParse(form.paymentDays);
     if (!days.success) context.addIssue({ code: "custom", path: ["paymentDays"], message: "De 1 a 60." });
+    if (!form.payFromAccountId) context.addIssue({ code: "custom", path: ["payFromAccountId"], message: "Elige con qué débito la pagas." });
   });
 type AccountForm = z.infer<typeof accountFormSchema>;
 
-/** Cuentas de débito, efectivo y tarjetas: agregar, renombrar, ajustar corte y archivar. */
+/** Cuentas de efectivo, débito y tarjetas: agregar, renombrar, ajustar corte y con qué se paga, y archivar. */
 export function AccountsSettings() {
   const accounts = useAppSelector(selectAccounts);
   const active = useMemo(() => accounts.filter((account) => !account.archived).sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]), [accounts]);
@@ -56,7 +59,7 @@ export function AccountsSettings() {
         <h3 id="accounts-settings" className="text-sm font-medium text-muted-foreground">
           Cuentas y tarjetas
         </h3>
-        <p className="text-xs text-muted-foreground">Cada tarjeta de crédito tiene su propio sobre donde se aparta lo que gastas con ella.</p>
+        <p className="text-xs text-muted-foreground">Lo que debes en cada tarjeta se reserva solo en el débito con el que la pagas.</p>
       </div>
       <ul className="space-y-2">
         {active.map((account) => {
@@ -71,7 +74,9 @@ export function AccountsSettings() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-foreground">{account.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {account.card ? `Corte el día ${account.card.cutoffDay}, ${account.card.paymentDays} días para pagar` : ACCOUNT_KIND_LABELS[account.kind]}
+                      {account.card
+                        ? `Corte el día ${account.card.cutoffDay}, ${account.card.paymentDays} días para pagar · se paga con ${accounts.find((other) => other.id === account.card?.payFromAccountId)?.name ?? "?"}`
+                        : ACCOUNT_KIND_LABELS[account.kind]}
                     </p>
                   </div>
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`Editar ${account.name}`} className="shrink-0 rounded-full" disabled={editing !== null} onClick={() => setEditing(account.id)}>
@@ -101,6 +106,7 @@ export function AccountsSettings() {
 function AccountEditor({ account, onDone }: { account?: Account; onDone: () => void }) {
   const dispatch = useAppDispatch();
   const accounts = useAppSelector(selectAccounts);
+  const debits = accounts.filter((candidate) => candidate.kind === "debit" && !candidate.archived);
   const [saving, setSaving] = useState(false);
   const prefix = account?.id ?? "new";
   const {
@@ -117,12 +123,13 @@ function AccountEditor({ account, onDone }: { account?: Account; onDone: () => v
       name: account?.name ?? "",
       cutoffDay: String(account?.card?.cutoffDay ?? 15),
       paymentDays: String(account?.card?.paymentDays ?? 20),
+      payFromAccountId: account?.card?.payFromAccountId ?? debits[0]?.id ?? "",
     },
   });
   const kind = useWatch({ control, name: "kind" });
 
   const onSubmit = async (form: AccountForm) => {
-    const input = { id: account?.id, name: form.name, kind: form.kind, cutoffDay: Number(form.cutoffDay), paymentDays: Number(form.paymentDays) };
+    const input = { id: account?.id, name: form.name, kind: form.kind, cutoffDay: Number(form.cutoffDay), paymentDays: Number(form.paymentDays), payFromAccountId: form.payFromAccountId };
     const issue = checkAccount(input, accounts);
     if (issue) {
       setError(issue.field === "form" ? "root" : issue.field, { message: issue.message });
@@ -131,7 +138,7 @@ function AccountEditor({ account, onDone }: { account?: Account; onDone: () => v
     setSaving(true);
     try {
       const saved = await dispatch(saveAccount(input)).unwrap();
-      toast.success(account ? `Guardado: ${saved.account.name}.` : saved.envelope ? `Agregada ${saved.account.name}, con su sobre ${saved.envelope.name}.` : `Agregada: ${saved.account.name}.`);
+      toast.success(account ? `Guardado: ${saved.name}.` : `Agregada: ${saved.name}.`);
       onDone();
     } catch {
       // El middleware ya mostró el error.
@@ -146,8 +153,8 @@ function AccountEditor({ account, onDone }: { account?: Account; onDone: () => v
       title: `¿Archivar ${account.name}?`,
       message:
         account.kind === "credit"
-          ? "Deja de aparecer para registrar y su sobre de reserva se archiva con ella. Sus movimientos se conservan. Solo se archivan tarjetas sin deuda y con la reserva vacía."
-          : "Deja de aparecer para registrar; sus movimientos se conservan. Solo se archivan cuentas en $0.",
+          ? "Deja de aparecer para registrar. Sus movimientos se conservan. Solo se archivan tarjetas sin deuda."
+          : "Deja de aparecer para registrar; sus movimientos se conservan. Solo se archivan cuentas en $0, sin apartados y que no paguen una tarjeta.",
       confirmText: "Archivar",
       cancelText: "No",
       onConfirm: () => {
@@ -167,7 +174,7 @@ function AccountEditor({ account, onDone }: { account?: Account; onDone: () => v
       {!account && (
         <Tabs value={kind} onValueChange={(value) => setValue("kind", value as AccountKind)}>
           <TabsList aria-label="Tipo de cuenta" className="grid w-full grid-cols-3">
-            {(["debit", "cash", "credit"] as const).map((option) => (
+            {(["cash", "debit", "credit"] as const).map((option) => (
               <TabsTrigger key={option} value={option} className="text-xs">
                 {option === "credit" ? "Crédito" : ACCOUNT_KIND_LABELS[option]}
               </TabsTrigger>
@@ -214,6 +221,30 @@ function AccountEditor({ account, onDone }: { account?: Account; onDone: () => v
             />
             {errors.paymentDays && <p className="text-xs text-destructive">{errors.paymentDays.message}</p>}
           </div>
+        </div>
+      )}
+      {kind === "credit" && (
+        <div className="space-y-1.5">
+          <Label htmlFor={`account-${prefix}-pay-from`}>Se paga con</Label>
+          <Controller
+            control={control}
+            name="payFromAccountId"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id={`account-${prefix}-pay-from`} aria-invalid={Boolean(errors.payFromAccountId)} className="w-full rounded-xl">
+                  <SelectValue placeholder={debits.length ? "Elige un débito" : "Agrega primero un débito"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {debits.map((debit) => (
+                    <SelectItem key={debit.id} value={debit.id}>
+                      {debit.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {errors.payFromAccountId ? <p className="text-xs text-destructive">{errors.payFromAccountId.message}</p> : <p className="text-xs text-muted-foreground">Ahí se reserva lo que debes en ella.</p>}
         </div>
       )}
       {errors.root && <p className="text-xs text-destructive">{errors.root.message}</p>}

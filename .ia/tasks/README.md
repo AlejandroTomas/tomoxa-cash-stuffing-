@@ -7,4 +7,4 @@ mueve a `../context/`).
 
 **Abiertas:**
 
-Ninguna por ahora.
+- [Ahorroxa 2 — efectivo y débito, categorías con tope](ahorroxa-v2-efectivo-y-debito.md)

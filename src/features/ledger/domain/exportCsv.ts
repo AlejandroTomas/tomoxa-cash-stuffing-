@@ -1,5 +1,5 @@
 import { MOVEMENT_KIND_LABELS } from "./details";
-import type { Account, Envelope, Movement } from "./types";
+import type { Account, Category, Movement, Stash } from "./types";
 
 /**
  * Exportar movimientos a CSV (para Excel o Sheets). Con BOM para que Excel lea
@@ -10,14 +10,15 @@ const escape = (value: string) => (/[",\n;]/.test(value) ? `"${value.replace(/"/
 
 export interface ExportNames {
   accounts: readonly Account[];
-  envelopes: readonly Envelope[];
+  categories: readonly Category[];
+  stashes: readonly Stash[];
   /** usuario → nombre visible. */
   users?: Readonly<Record<string, string>>;
 }
 
-export function movementsCsv(movements: readonly Movement[], reversed: Readonly<Record<string, string>>, { accounts, envelopes, users = {} }: ExportNames): string {
-  const name = (id?: string) => (id ? (accounts.find((account) => account.id === id)?.name ?? envelopes.find((envelope) => envelope.id === id)?.name ?? "") : "");
-  const header = ["Fecha", "Tipo", "Concepto", "Monto", "Cuenta", "Sobre", "Destino", "Meses", "Registró", "Estado"];
+export function movementsCsv(movements: readonly Movement[], reversed: Readonly<Record<string, string>>, { accounts, categories, stashes, users = {} }: ExportNames): string {
+  const account = (id?: string) => (id ? (accounts.find((candidate) => candidate.id === id)?.name ?? "") : "");
+  const header = ["Fecha", "Tipo", "Concepto", "Monto", "Cuenta", "Categoría", "Destino", "Apartado", "Meses", "Registró", "Estado"];
   const lines = [...movements]
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
     .map((movement) =>
@@ -25,10 +26,11 @@ export function movementsCsv(movements: readonly Movement[], reversed: Readonly<
         movement.date,
         MOVEMENT_KIND_LABELS[movement.kind],
         movement.concept,
-        (movement.amountMinor / 100).toFixed(2),
-        name(movement.accountId),
-        name(movement.envelopeId),
-        name(movement.toAccountId ?? movement.toEnvelopeId),
+        (((movement.kind === "adjustment" && movement.direction === "down" ? -1 : 1) * movement.amountMinor) / 100).toFixed(2),
+        account(movement.accountId),
+        categories.find((category) => category.id === movement.categoryId)?.name ?? "",
+        account(movement.toAccountId),
+        stashes.find((stash) => stash.id === movement.stashId)?.name ?? "",
         movement.installments && movement.installments > 1 ? String(movement.installments) : "",
         movement.createdBy ? (users[movement.createdBy] ?? movement.createdBy) : "",
         movement.kind === "reversal" ? "Cancelación" : reversed[movement.id] ? "Cancelado" : "",

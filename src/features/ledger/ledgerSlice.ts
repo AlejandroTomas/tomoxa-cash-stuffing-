@@ -2,7 +2,7 @@ import { createSlice, isFulfilled } from "@reduxjs/toolkit";
 
 import {
   archiveAccount,
-  archiveEnvelope,
+  archiveStash,
   cancelMovement,
   confirmSchedule,
   exportLedger,
@@ -10,18 +10,21 @@ import {
   importLedger,
   importStatement,
   loadLedger,
+  reconcileLedger,
   recordMovement,
   recordSplitExpense,
   refreshLedger,
   saveAccount,
-  saveEnvelope,
+  saveCategory,
   saveLedgerSettings,
+  saveStash,
+  setCategoryArchived,
   skipSchedule,
   startLedger,
   uploadLocalLedger,
 } from "./actions/ledger.actions";
 import { EMPTY_SETTINGS } from "./domain/seed";
-import type { Account, Envelope, LedgerSettings, Movement } from "./domain/types";
+import type { Account, Category, LedgerSettings, Movement, Stash } from "./domain/types";
 import type { LedgerData } from "./repositories/ledger.repository";
 
 /**
@@ -30,10 +33,11 @@ import type { LedgerData } from "./repositories/ledger.repository";
  */
 interface LedgerState {
   loaded: boolean;
-  /** El libro compartido nunca se empezó: falta elegir cómo empezar (de cero, ejemplo o subir datos). */
+  /** El libro compartido nunca se empezó: falta elegir cómo empezar. */
   needsStart: boolean;
   accounts: Account[];
-  envelopes: Envelope[];
+  categories: Category[];
+  stashes: Stash[];
   movements: Movement[];
   settings: LedgerSettings;
   /** Escrituras confirmadas en esta sesión: una recarga de fondo que empezó antes de una escritura no la pisa. */
@@ -41,21 +45,16 @@ interface LedgerState {
   refreshBase: number;
 }
 
-const initialState: LedgerState = { loaded: false, needsStart: false, accounts: [], envelopes: [], movements: [], settings: EMPTY_SETTINGS, writes: 0, refreshBase: 0 };
+const initialState: LedgerState = { loaded: false, needsStart: false, accounts: [], categories: [], stashes: [], movements: [], settings: EMPTY_SETTINGS, writes: 0, refreshBase: 0 };
 
-const upsert = <T extends { id: string }>(items: T[], value: T) =>
-  items.some((item) => item.id === value.id) ? items.map((item) => (item.id === value.id ? value : item)) : [...items, value];
-
-function putAccount(state: LedgerState, { account, envelope }: { account: Account; envelope: Envelope | null }) {
-  state.accounts = upsert(state.accounts, account);
-  if (envelope) state.envelopes = upsert(state.envelopes, envelope);
-}
+const upsert = <T extends { id: string }>(items: T[], value: T) => (items.some((item) => item.id === value.id) ? items.map((item) => (item.id === value.id ? value : item)) : [...items, value]);
 
 function replace(state: LedgerState, payload: LedgerData) {
   state.loaded = true;
   state.needsStart = false;
   state.accounts = payload.accounts;
-  state.envelopes = payload.envelopes;
+  state.categories = payload.categories;
+  state.stashes = payload.stashes;
   state.movements = payload.movements;
   state.settings = payload.settings ?? EMPTY_SETTINGS;
 }
@@ -99,22 +98,54 @@ const ledgerSlice = createSlice({
         state.movements.push(payload.movement);
         state.settings = payload.settings;
       })
+      .addCase(reconcileLedger.fulfilled, (state, { payload }) => {
+        state.movements.push(...payload.movements);
+        state.settings = payload.settings;
+      })
       .addCase(skipSchedule.fulfilled, (state, { payload }) => {
         state.settings = payload;
       })
-      .addCase(saveEnvelope.fulfilled, (state, { payload }) => {
-        state.envelopes = upsert(state.envelopes, payload);
+      .addCase(saveCategory.fulfilled, (state, { payload }) => {
+        state.categories = upsert(state.categories, payload);
       })
-      .addCase(archiveEnvelope.fulfilled, (state, { payload }) => {
-        state.envelopes = upsert(state.envelopes, payload);
+      .addCase(setCategoryArchived.fulfilled, (state, { payload }) => {
+        state.categories = upsert(state.categories, payload);
+      })
+      .addCase(saveStash.fulfilled, (state, { payload }) => {
+        state.stashes = upsert(state.stashes, payload);
+      })
+      .addCase(archiveStash.fulfilled, (state, { payload }) => {
+        state.stashes = upsert(state.stashes, payload);
       })
       .addCase(saveLedgerSettings.fulfilled, (state, { payload }) => {
         state.settings = payload;
       })
-      .addCase(saveAccount.fulfilled, (state, { payload }) => putAccount(state, payload))
-      .addCase(archiveAccount.fulfilled, (state, { payload }) => putAccount(state, payload))
+      .addCase(saveAccount.fulfilled, (state, { payload }) => {
+        state.accounts = upsert(state.accounts, payload);
+      })
+      .addCase(archiveAccount.fulfilled, (state, { payload }) => {
+        state.accounts = upsert(state.accounts, payload);
+      })
       .addMatcher(
-        isFulfilled(recordMovement, recordSplitExpense, importStatement, cancelMovement, saveEnvelope, archiveEnvelope, saveLedgerSettings, saveAccount, archiveAccount, confirmSchedule, skipSchedule, startLedger, importLedger, uploadLocalLedger),
+        isFulfilled(
+          recordMovement,
+          recordSplitExpense,
+          importStatement,
+          cancelMovement,
+          saveCategory,
+          setCategoryArchived,
+          saveStash,
+          archiveStash,
+          saveLedgerSettings,
+          saveAccount,
+          archiveAccount,
+          confirmSchedule,
+          skipSchedule,
+          reconcileLedger,
+          startLedger,
+          importLedger,
+          uploadLocalLedger,
+        ),
         (state) => {
           state.writes += 1;
         },
@@ -127,7 +158,7 @@ export default ledgerSlice.reducer;
 // Los thunks se reexportan desde el slice: es la API pública del feature.
 export {
   archiveAccount,
-  archiveEnvelope,
+  archiveStash,
   cancelMovement,
   confirmSchedule,
   exportLedger,
@@ -135,12 +166,15 @@ export {
   importLedger,
   importStatement,
   loadLedger,
+  reconcileLedger,
   recordMovement,
   recordSplitExpense,
   refreshLedger,
   saveAccount,
-  saveEnvelope,
+  saveCategory,
   saveLedgerSettings,
+  saveStash,
+  setCategoryArchived,
   skipSchedule,
   startLedger,
   uploadLocalLedger,

@@ -15,11 +15,10 @@ import { toast } from "@/core/toast";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHooks";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_KIND_LABELS } from "../../domain/accounts";
-import { UNASSIGNED_ENVELOPE_ID } from "../../domain/envelopes";
 import { formatMinor } from "../../domain/money";
-import { findDuplicate, findHeaderRow, guessMapping, importable, parseCsv, readStatement, statementDraft, suggestEnvelope, type ColumnMapping, type StatementRow } from "../../domain/statementImport";
+import { findDuplicate, findHeaderRow, guessMapping, importable, parseCsv, readStatement, statementDraft, suggestCategory, type ColumnMapping, type StatementRow } from "../../domain/statementImport";
 import { importStatement } from "../../ledgerSlice";
-import { selectAccounts, selectActiveEnvelopes, selectBalances, selectMovements } from "../../selector";
+import { selectAccounts, selectActiveCategories, selectBalances, selectMovements } from "../../selector";
 import { formatDay } from "../format";
 
 const NONE = "none";
@@ -27,19 +26,19 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 interface RowChoice {
   include: boolean;
-  envelopeId: string;
+  categoryId: string;
 }
 
 /**
  * Importar el estado de cuenta (CSV de la banca en línea): elegir la cuenta,
- * revisar columnas, elegir qué renglones entran y a qué sobre. Lo ya registrado
+ * revisar columnas, elegir qué renglones entran y en qué categoría. Lo ya registrado
  * se marca como duplicado. Se guardan todos o ninguno.
  */
 export function ImportStatementPage() {
   const dispatch = useAppDispatch();
   const router = useRouter();
   const accounts = useAppSelector(selectAccounts).filter((account) => !account.archived);
-  const envelopes = useAppSelector(selectActiveEnvelopes);
+  const categories = useAppSelector(selectActiveCategories);
   const movements = useAppSelector(selectMovements);
   const balances = useAppSelector(selectBalances);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -55,16 +54,15 @@ export function ImportStatementPage() {
 
   const account = accounts.find((candidate) => candidate.id === accountId);
   const header = rows[headerIndex] ?? [];
-  const activeIds = new Set(envelopes.map((envelope) => envelope.id));
-  const reserves = new Set(accounts.map((candidate) => candidate.card?.reserveEnvelopeId));
-  const fallbackEnvelope = envelopes.find((envelope) => envelope.id !== UNASSIGNED_ENVELOPE_ID && !reserves.has(envelope.id))?.id ?? UNASSIGNED_ENVELOPE_ID;
+  const activeIds = new Set(categories.map((category) => category.id));
+  const fallbackCategory = (categories.find((category) => category.name.toLocaleLowerCase("es") === "otros") ?? categories[categories.length - 1])?.id ?? "";
 
   const statement = mapping ? readStatement(rows, headerIndex, mapping, { chargesAreNegative }) : { rows: [], skipped: 0 };
 
   const reviewed = statement.rows.map((row) => {
         const duplicate = account ? findDuplicate(row, account.id, movements, balances.reversed) : undefined;
         const allowed = account ? importable(row, account.kind) : false;
-        const choice = choices[row.line] ?? { include: allowed && !duplicate, envelopeId: suggestEnvelope(row.concept, movements, activeIds) ?? fallbackEnvelope };
+        const choice = choices[row.line] ?? { include: allowed && !duplicate, categoryId: suggestCategory(row.concept, movements, activeIds) ?? fallbackCategory };
         return { row, duplicate, allowed, choice };
       });
   const selected = reviewed.filter((item) => item.allowed && item.choice.include);
@@ -104,7 +102,7 @@ export function ImportStatementPage() {
     // En orden de fecha (los ingresos primero en un mismo día): así el débito no queda en negativo a medio camino.
     const drafts = [...selected]
       .sort((a, b) => a.row.date.localeCompare(b.row.date) || (a.row.direction === b.row.direction ? 0 : a.row.direction === "in" ? -1 : 1))
-      .map((item) => statementDraft(item.row, account.id, item.choice.envelopeId));
+      .map((item) => statementDraft(item.row, account.id, item.choice.categoryId));
     setSaving(true);
     try {
       const added = await dispatch(importStatement(drafts)).unwrap();
@@ -236,17 +234,17 @@ export function ImportStatementPage() {
             <div className="min-w-0 flex-1">
               <p className="text-[0.95rem] font-semibold">3. Revisa y elige</p>
               <p className="text-xs text-muted-foreground tabular-nums">
-                {selected.length} de {reviewed.length} · gastos {formatMinor(outTotal)} · ingresos {formatMinor(inTotal)} · los ingresos entran a Disponible
+                {selected.length} de {reviewed.length} · gastos {formatMinor(outTotal)} · ingresos {formatMinor(inTotal)} · los ingresos entran a la cuenta
               </p>
             </div>
-            <Select onValueChange={(envelopeId) => setAll({ envelopeId })}>
+            <Select onValueChange={(categoryId) => setAll({ categoryId })}>
               <SelectTrigger size="sm" className="h-8 w-auto rounded-lg border-transparent bg-fill text-xs shadow-none">
-                <SelectValue placeholder="Sobre para todos…" />
+                <SelectValue placeholder="Categoría para todos…" />
               </SelectTrigger>
               <SelectContent>
-                {envelopes.map((envelope) => (
-                  <SelectItem key={envelope.id} value={envelope.id}>
-                    {envelope.name}
+                {categories.map((category) => (
+                  <SelectItem key={category.id} value={category.id}>
+                    {category.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -275,20 +273,20 @@ export function ImportStatementPage() {
                   {formatMinor(row.amountMinor)}
                 </span>
                 {row.direction === "out" ? (
-                  <Select value={choice.envelopeId} onValueChange={(envelopeId) => choose(row, { envelopeId })} disabled={!allowed}>
-                    <SelectTrigger size="sm" aria-label="Sobre" className="h-8 w-full rounded-lg text-xs sm:w-40">
+                  <Select value={choice.categoryId} onValueChange={(categoryId) => choose(row, { categoryId })} disabled={!allowed}>
+                    <SelectTrigger size="sm" aria-label="Categoría" className="h-8 w-full rounded-lg text-xs sm:w-40">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {envelopes.map((envelope) => (
-                        <SelectItem key={envelope.id} value={envelope.id}>
-                          {envelope.name}
+                      {categories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 ) : (
-                  <span className="w-full text-xs text-muted-foreground sm:w-40">→ Disponible</span>
+                  <span className="w-full text-xs text-muted-foreground sm:w-40">Ingreso a la cuenta</span>
                 )}
               </li>
             ))}

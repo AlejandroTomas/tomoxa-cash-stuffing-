@@ -1,7 +1,8 @@
+import type { AccountPosition } from "./balances";
+import type { BudgetStatus } from "./budget";
 import { paymentDueSoon, type CardSummary } from "./cards";
 import { formatMinor } from "./money";
 import type { ScheduleStatus } from "./schedules";
-import type { Envelope } from "./types";
 
 /** Algo que atender, con a dónde ir a resolverlo. */
 export interface LedgerAlert {
@@ -14,8 +15,8 @@ export interface LedgerAlert {
 
 interface AlertInput {
   cards: readonly CardSummary[];
-  unbackedDebt: number;
-  overdrawn: readonly { envelope: Envelope; balance: number }[];
+  positions: readonly AccountPosition[];
+  budgets: readonly BudgetStatus[];
   schedules: readonly ScheduleStatus[];
 }
 
@@ -25,8 +26,11 @@ const day = (iso: string) => {
   return dayFormat.format(new Date(y, m - 1, d)).replace(/\./g, "");
 };
 
-/** Todo lo pendiente, de lo más urgente a lo menos: pagos de tarjeta, sobregiros, deuda sin respaldo, mensualidades y pagos programados. */
-export function ledgerAlerts({ cards, unbackedDebt, overdrawn, schedules }: AlertInput): LedgerAlert[] {
+/**
+ * Todo lo pendiente, de lo más urgente a lo menos: pagos de tarjeta, débito que
+ * no cubre lo que debes, topes rebasados y pagos programados.
+ */
+export function ledgerAlerts({ cards, positions, budgets, schedules }: AlertInput): LedgerAlert[] {
   const alerts: LedgerAlert[] = [];
   for (const card of cards) {
     const { statement } = card;
@@ -36,27 +40,30 @@ export function ledgerAlerts({ cards, unbackedDebt, overdrawn, schedules }: Aler
         tone: statement.daysLeft < 0 ? "danger" : "warning",
         title: `Paga ${formatMinor(statement.amount)} de ${card.account.name}`,
         detail: statement.daysLeft < 0 ? `Venció el ${day(statement.due)}` : statement.daysLeft === 0 ? "Vence hoy" : `Antes del ${day(statement.due)} para no generar intereses`,
-        href: "/cuentas",
+        href: "/dinero",
       });
     }
   }
-  for (const { envelope, balance } of overdrawn) {
-    alerts.push({ id: `over:${envelope.id}`, tone: "danger", title: `${envelope.name} está sobregirado`, detail: `Le faltan ${formatMinor(-balance)}: cúbrelo con otro sobre`, href: "/cuentas" });
+  for (const position of positions) {
+    if (position.freeMinor >= 0) continue;
+    const short = formatMinor(-position.freeMinor);
+    alerts.push({
+      id: `short:${position.account.id}`,
+      tone: "danger",
+      title: position.forCardsMinor > 0 ? `${position.account.name} no cubre tus tarjetas` : `${position.account.name} no alcanza para tus apartados`,
+      detail: position.forCardsMinor > 0 ? `Te faltan ${short} para pagar lo que debes` : `Te faltan ${short}: saca algo de un apartado`,
+      href: "/dinero",
+    });
   }
-  if (unbackedDebt > 0) {
-    alerts.push({ id: "unbacked", tone: "danger", title: "Deuda sin dinero apartado", detail: `${formatMinor(unbackedDebt)} de tus tarjetas no tienen respaldo`, href: "/cuentas" });
-  }
-  for (const card of cards) {
-    for (const plan of card.plans) {
-      if (!plan.nextDue || !plan.next) continue;
-      alerts.push({
-        id: `msi:${plan.purchase.id}`,
-        tone: "warning",
-        title: `Aparta la mensualidad ${plan.next.number} de ${plan.months}`,
-        detail: `${plan.purchase.concept}: ${formatMinor(plan.next.amountMinor)} (${card.account.name})`,
-        href: "/cuentas",
-      });
-    }
+  for (const status of budgets) {
+    if (status.remainingMinor >= 0) continue;
+    alerts.push({
+      id: `over:${status.category.id}`,
+      tone: "warning",
+      title: `Te pasaste en ${status.category.name}`,
+      detail: `${formatMinor(-status.remainingMinor)} arriba de tu tope de ${formatMinor(status.budget.amountMinor)}`,
+      href: "/categorias",
+    });
   }
   for (const { schedule, state, daysLeft } of schedules) {
     if (state === "later") continue;
